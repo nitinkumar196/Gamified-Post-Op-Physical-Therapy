@@ -79,11 +79,13 @@ function renderHome() {
   $('plan-list').innerHTML = enabledPlan().map((id) => {
     const def = EXERCISES[id];
     const rx = prescription(id, S.protocol, 'normal');
-    const verb = def.direction === 'up' ? 'straighten to' : 'bend to';
-    return `<li><span class="plan-icon">${def.direction === 'up' ? '🦵' : '🧍'}</span>
-      <span><b>${def.name}</b><br><span class="muted">${rx.reps} reps · ${verb} ${rx.target}° · hold ${rx.holdMs / 1000}s</span></span></li>`;
+    return `<li><span class="plan-icon">${def.icon}</span>
+      <span><b>${def.name}</b><br><span class="muted">${rx.reps} reps · ${def.goal(rx.target)} · hold ${rx.holdMs / 1000}s</span></span></li>`;
   }).join('') || '<li class="muted">No exercises prescribed. Ask your physiotherapist.</li>';
   $('btn-start').disabled = !enabledPlan().length;
+  $('practice-list').innerHTML = Object.values(EXERCISES).map((def) =>
+    `<button type="button" class="btn ghost small" data-practice="${def.id}">${def.icon} ${def.short}</button>`).join('');
+  for (const b of document.querySelectorAll('[data-practice]')) b.onclick = () => startSession([b.dataset.practice]);
   updateVoiceButton();
   show('home');
 }
@@ -115,8 +117,10 @@ $('btn-onboard').onclick = () => {
   renderHome();
 };
 
-$('btn-start').onclick = () => {
-  S.plan = enabledPlan();
+$('btn-start').onclick = () => startSession(enabledPlan());
+
+function startSession(plan) {
+  S.plan = plan;
   S.idx = 0;
   S.session = {
     id: crypto.randomUUID?.() ?? String(Date.now()),
@@ -129,7 +133,7 @@ $('btn-start').onclick = () => {
     stoppedForPain: false,
   };
   goSetup();
-};
+}
 
 // ───────────────────────── Setup & sources ─────────────────────────
 
@@ -144,7 +148,7 @@ function goSetup() {
   $('setup-why').textContent = def.why;
   $('setup-list').innerHTML = def.setup.map((s) => `<li>${esc(s)}</li>`).join('');
   $('setup-target').textContent =
-    `${def.direction === 'up' ? 'Straighten' : 'Bend'} your knee to ${rx.target}° · hold ${rx.holdMs / 1000}s · ${rx.reps} reps` +
+    `${def.goal(rx.target)} · hold ${rx.holdMs / 1000}s · ${rx.reps} reps` +
     (level === 'easier' ? ' (easier version)' : '');
   $('source-choice').hidden = !!S.source;
   $('btn-ready').hidden = !S.source;
@@ -280,7 +284,7 @@ function beginExercise() {
     side: fixedSide,
     counter: new RepCounter({
       direction: def.direction, restAt: def.restAt, target: rx.target, holdMs: rx.holdMs,
-      reach: TRACKING.reachSlack, tolerance: TRACKING.holdSlack,
+      reach: TRACKING.reachSlack, tolerance: TRACKING.holdSlack, minAttempt: def.minAttempt ?? 12,
     }),
     smoother: new Smoother(120),
     reps: [], partials: 0, best: null, faults: {}, faultSince: {}, finalized: false,
@@ -371,8 +375,7 @@ function startExercising(prefix = '') {
   updateLevelChip();
   setStatus(null);
   setProgress(0);
-  const how = ex.def.direction === 'up' ? 'Slowly straighten your knee.' : 'Slowly bend your knees.';
-  coach.say(`${prefix}${ex.def.name}. ${how}`, { key: 'intro', gap: 0 });
+  coach.say(`${prefix}${ex.def.name}. ${ex.def.intro}`, { key: 'intro', gap: 0 });
 }
 
 function sizeCanvas(w, h) {
@@ -416,7 +419,7 @@ function processFrame(rawLandmarks, w, h, now) {
 
   const pts = toPixels(landmarks, w, h, S.source.mirror);
   if (ex.fixedSide == null && ex.counter.state === 'rest') {
-    const side = pickSide(pts, ex.side);
+    const side = def.pickSide ? def.pickSide(jointsFor(pts, 0), jointsFor(pts, 1), ex.side) : pickSide(pts, ex.side);
     if (side !== ex.side) { ex.side = side; ex.smoother.reset(); }
   }
   const j = jointsFor(pts, ex.side);

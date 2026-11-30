@@ -6,6 +6,7 @@
 // Pure logic, no DOM, so it can be unit-tested.
 import { TRACKING } from './config.js';
 import { angleAt, angleFromHorizontal, len, sub } from './geometry.js';
+import { EXERCISES } from './exercises.js';
 
 export const SAFETY = {
   kneeExtension: [
@@ -17,6 +18,26 @@ export const SAFETY = {
     'The floor is clear of rugs, cables and clutter',
     'Something sturdy to hold is within reach',
     'I am wearing grippy shoes or bare feet, not socks',
+  ],
+  sitToStand: [
+    'My chair is steady, has no wheels and is against a wall',
+    'The floor in front of me is clear of rugs and cables',
+    'Someone is nearby, or I have something to hold if I feel unsteady',
+  ],
+  heelSlide: [
+    'I am lying on a firm bed or mat, not near the edge',
+    'My heel can slide easily (sock on, or a towel under it)',
+    'I can get up slowly and safely afterwards',
+  ],
+  slr: [
+    'I am lying on a firm bed or mat, not near the edge',
+    'My other knee is bent with that foot flat',
+    'I will breathe normally and not hold my breath',
+  ],
+  hipAbduction: [
+    'I am holding a steady chair back or counter',
+    'The floor is clear of rugs, cables and clutter',
+    'There is space to move my leg out to the side',
   ],
 };
 
@@ -33,6 +54,7 @@ const seen = (p) => p && p.v >= TRACKING.minVisibility;
  *   foot = where the footprints should be drawn, from = where the foot is now (for an arrow).
  */
 export function positionCheck(id, j, w, h) {
+  const posture = EXERCISES[id]?.posture ?? 'standing';
   if (!['hip', 'knee', 'ankle'].every((k) => seen(j[k]))) {
     return { ok: false, msg: 'Make sure your hip, knee and ankle are in view', foot: null, from: null };
   }
@@ -47,7 +69,28 @@ export function positionCheck(id, j, w, h) {
     return { ok: false, msg: 'Move a little further from the camera so your feet are in view', foot: here, from: null };
   }
 
-  if (id === 'kneeExtension') {
+  // The whole leg must be inside the picture.
+  const inside = (p) => p.x > 0.02 * w && p.x < 0.98 * w;
+  if (!inside(j.hip) || !inside(j.knee) || !inside(j.ankle)) {
+    const foot = { x: Math.min(0.75 * w, Math.max(0.25 * w, j.ankle.x)), y: j.ankle.y };
+    return { ok: false, msg: 'Move towards the middle of the picture', foot, from: here };
+  }
+
+  if (posture === 'lying') {
+    if (angleFromHorizontal(j.hip, j.ankle) > 30 && angleAt(j.hip, j.knee, j.ankle) > 150) {
+      return { ok: false, msg: 'Lie down on your back with your leg straight to start', foot: null, from: null };
+    }
+    return { ok: true, msg: 'Perfect, stay there', foot: here, from: null };
+  }
+
+  if (posture === 'seated') {
+    if (angleFromHorizontal(j.hip, j.knee) > 35) {
+      return { ok: false, msg: 'Sit down on the chair to start', foot: null, from: null };
+    }
+    return { ok: true, msg: 'Perfect, stay there', foot: here, from: null };
+  }
+
+  if (posture === 'seatedExtend') {
     if (angleFromHorizontal(j.hip, j.knee) > 35) {
       return { ok: false, msg: 'Sit down on the chair to start', foot: null, from: null };
     }
@@ -72,7 +115,7 @@ export function positionCheck(id, j, w, h) {
     const target = Math.min(x1, Math.max(x0, j.ankle.x));
     const screenDir = Math.sign(target - j.ankle.x);
     // Which way the patient faces: toes point forward.
-    const facing = seen(j.toe) ? Math.sign(j.toe.x - j.ankle.x) : 0;
+    const facing = posture !== 'standingFront' && seen(j.toe) ? Math.sign(j.toe.x - j.ankle.x) : 0;
     const msg = facing === 0 ? 'Move towards the middle of the picture'
       : `Take a small step ${screenDir === facing ? 'forward' : 'back'}`;
     return { ok: false, msg, foot: { x: target, y: j.ankle.y }, from: here };

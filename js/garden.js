@@ -12,6 +12,12 @@
 import { dayKey, stats } from './store.js';
 
 const DAY = 86400000;
+// Which flower each exercise grows.
+const PLANT_FOR = {
+  kneeExtension: 'sunflower', heelSlide: 'sunflower',
+  miniSquat: 'tulip', sitToStand: 'tulip',
+  slr: 'daisy', hipAbduction: 'daisy',
+};
 const SLOTS = [
   // front row (filled first), then back row
   ...[118, 152, 186, 220, 254, 288, 322, 356].map((x) => ({ x, y: 226, s: 1.3 })),
@@ -42,7 +48,7 @@ export function gardenState(sessions, { kneeTarget = 155 } = {}) {
       if (!(r.reps + r.partials > 0)) continue;
       const laterDays = dates.filter((d) => d > s.date).length;
       const base = r.completed ? 2 : 1;
-      plants.push({ type: r.id === 'miniSquat' ? 'tulip' : 'sunflower', sessionId: s.id, stage: Math.min(3, base + laterDays) });
+      plants.push({ type: PLANT_FOR[r.id] ?? 'sunflower', sessionId: s.id, stage: Math.min(3, base + laterDays) });
     }
   }
 
@@ -104,7 +110,7 @@ export function newMilestones(before, after) {
 
 let uid = 0;
 
-function sunflower(stage, droop) {
+function sunflower(stage, droop, petal = '#f7c531', centre = '#8a5a2b') {
   const h = [8, 20, 34, 44][stage];
   const leaves = stage >= 1
     ? `<ellipse cx="-6" cy="${-h * 0.4}" rx="6" ry="2.6" fill="#3f9e4d" transform="rotate(-30 -6 ${-h * 0.4})"/>
@@ -115,8 +121,8 @@ function sunflower(stage, droop) {
   if (stage >= 2) {
     const r = stage === 3 ? 9 : 6;
     const petals = Array.from({ length: 10 }, (_, i) =>
-      `<ellipse cx="0" cy="${-r}" rx="2.6" ry="${r * 0.55}" fill="#f7c531" transform="rotate(${i * 36})"/>`).join('');
-    head = `<g transform="translate(0 ${-h}) rotate(${droop * 40})">${petals}<circle r="${r * 0.48}" fill="#8a5a2b"/></g>`;
+      `<ellipse cx="0" cy="${-r}" rx="2.6" ry="${r * 0.55}" fill="${petal}" stroke="#d9dee5" stroke-width="${petal === '#ffffff' ? 0.6 : 0}" transform="rotate(${i * 36})"/>`).join('');
+    head = `<g transform="translate(0 ${-h}) rotate(${droop * 40})">${petals}<circle r="${r * 0.48}" fill="${centre}"/></g>`;
   }
   return `<line x1="0" y1="0" x2="0" y2="${-h}" stroke="#3f9e4d" stroke-width="2.6" stroke-linecap="round"/>${leaves}${head}`;
 }
@@ -185,7 +191,9 @@ export function gardenSVG(g, { grow = null, label = 'Recovery garden' } = {}) {
     const p = shown[i];
     const mound = `<ellipse cx="${slot.x}" cy="${slot.y + 1}" rx="${9 * slot.s}" ry="${3 * slot.s}" fill="#7a5233" opacity=".55"/>`;
     if (!p) return mound;
-    const art = p.type === 'tulip' ? tulip(p.stage, g.droop) : sunflower(p.stage, g.droop);
+    const art = p.type === 'tulip' ? tulip(p.stage, g.droop)
+      : p.type === 'daisy' ? sunflower(Math.min(p.stage, 3), g.droop, '#ffffff', '#f2b705')
+      : sunflower(p.stage, g.droop);
     const cls = p.sessionId === grow ? ' class="grow"' : '';
     return `${mound}<g transform="translate(${slot.x} ${slot.y}) scale(${slot.s})"><g${cls}>${art}</g></g>`;
   });

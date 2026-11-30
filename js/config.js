@@ -18,6 +18,11 @@ export const DEFAULT_PROTOCOL = {
   exercises: {
     kneeExtension: { enabled: true, reps: 3, target: 155, easierTarget: 140, holdSec: 1, easierHoldSec: 1 },
     miniSquat:     { enabled: true, reps: 3, target: 140, easierTarget: 150, holdSec: 1, easierHoldSec: 1, safetyLimit: 100 },
+    // More exercises: off by default, switched on per patient on the clinician page.
+    sitToStand:    { enabled: false, reps: 3, target: 160, easierTarget: 150, holdSec: 0.5, easierHoldSec: 0.5 },
+    heelSlide:     { enabled: false, reps: 3, target: 100, easierTarget: 120, holdSec: 1, easierHoldSec: 1 },
+    slr:           { enabled: false, reps: 3, target: 35, easierTarget: 25, holdSec: 1.5, easierHoldSec: 1 },
+    hipAbduction:  { enabled: false, reps: 3, target: 25, easierTarget: 18, holdSec: 1, easierHoldSec: 1 },
   },
 };
 

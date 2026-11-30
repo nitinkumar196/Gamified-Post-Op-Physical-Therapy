@@ -100,10 +100,10 @@ For each camera frame:
 |---|---|---|---|---|---|
 | **Seated knee extension** (long-arc quad) | Side | Knee angle hip–knee–ankle | ≥165° (easier: 150°), hold 2 s | Thigh stays on chair; no leaning back | **Prototype** |
 | **Mini squat** (with support) | Side | Knee angle | ≤130° (easier: 145°), safety stop at 100° | Chest up; not too deep | **Prototype** |
-| Sit-to-stand | Side | Hip height, knee angle | Full stand, slow lowering | No hands push-off, knees not caving | Phase 1 |
-| Heel slides (lying) | Side | Knee flexion | ≥90° by week 6 | Heel stays on bed | Phase 1 |
-| Straight-leg raise (lying) | Side | Hip flexion with knee straight | 30–45° | Knee stays locked (>170°) | Phase 1 |
-| Standing hip abduction | Front | Leg angle from vertical | 20–30° | No trunk lean | Phase 1 |
+| Sit-to-stand | Side | Knee angle | ≥160° (easier: 150°) | Stand tall at the top | **Prototype** |
+| Heel slides (lying) | Side | Knee angle | ≤100° (easier: 120°) | Heel stays on bed | **Prototype** |
+| Straight-leg raise (lying) | Side | Leg lift from the bed | 35° (easier: 25°) | Knee stays straight (>160°) | **Prototype** |
+| Standing hip abduction | Front | Leg angle from vertical | 25° (easier: 18°) | No trunk lean | **Prototype** |
 | Standing knee flexion (hamstring curl) | Side | Knee angle | ≤90° | Thigh stays vertical | Phase 2 |
 | Quad sets / ankle pumps | — | Hard to see on camera | — | — | Timer-only, or a wearable later |
 
@@ -151,7 +151,6 @@ Safety rules for the game layer: no timers that push speed, no leaderboards betw
 
 ### Phase 1: MVP (about 6–8 weeks)
 - Backend (Supabase): accounts, patient ↔ clinician linking, session sync, offline-first.
-- 4 more exercises (sit-to-stand, heel slides, straight-leg raise, hip abduction).
 - Calibration step: measure the patient's resting angles on day 1 and use them as the baseline.
 - Reminders (push notifications), PWA install, Hindi and Kannada voice and UI.
 - Real clinician dashboard (React), multi-patient list, alerts inbox.

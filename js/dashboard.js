@@ -7,7 +7,10 @@ import * as store from './store.js';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtDate = (iso) => new Date(iso).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
-const FAULT_NAMES = { thighLift: 'thigh lifted', lean: 'leaning', chestUp: 'chest dropped' };
+const FAULT_NAMES = {
+  thighLift: 'thigh lifted', lean: 'leaning', chestUp: 'chest dropped', standTall: 'not standing tall',
+  heelUp: 'heel lifted', kneeBent: 'knee bent', trunkLean: 'leaning sideways',
+};
 
 function render() {
   const profile = store.getProfile();
@@ -153,8 +156,8 @@ function renderTable(sessions) {
 
 const FIELDS = [
   ['reps', 'Reps', 1, 20, 1],
-  ['target', 'Target angle (°)', 90, 180, 1],
-  ['easierTarget', 'Easier target (°)', 90, 180, 1],
+  ['target', 'Target angle (°)', 'range', 'range', 1],
+  ['easierTarget', 'Easier target (°)', 'range', 'range', 1],
   ['holdSec', 'Hold (s)', 0, 10, 0.5],
   ['easierHoldSec', 'Easier hold (s)', 0, 10, 0.5],
 ];
@@ -168,10 +171,12 @@ function renderProtocol(p) {
       <legend>${def.name}</legend>
       <label class="check"><input type="checkbox" name="${id}.enabled" ${rx.enabled ? 'checked' : ''}> Prescribed</label>
       <div class="row">
-        ${[...FIELDS, ...extra].map(([k, label, min, max, step]) =>
-          `<label>${label}<input type="number" name="${id}.${k}" value="${rx[k]}" min="${min}" max="${max}" step="${step}" required></label>`).join('')}
+        ${[...FIELDS, ...extra].map(([k, label, min, max, step]) => {
+          if (min === 'range') [min, max] = def.range;
+          return `<label>${label}<input type="number" name="${id}.${k}" value="${rx[k]}" min="${min}" max="${max}" step="${step}" required></label>`;
+        }).join('')}
       </div>
-      <p class="muted small">${def.direction === 'up' ? 'Knee angle when straightening (180° = fully straight).' : 'Knee angle at the bottom of the squat (lower = deeper). The safety limit is the deepest allowed.'}</p>
+      <p class="muted small">${def.view}. ${def.help}</p>
     </fieldset>`;
   }).join('');
   form.innerHTML = `
