@@ -60,3 +60,9 @@
   .tiles { grid-template-columns: 1fr 1fr; }
   .charts { grid-template-columns: 1fr; }
 }
+
+.clinic { display: grid; gap: 8px; }
+.clinic-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.clinic-row > div { flex: 1 1 260px; }
+.clinic-row select { font: inherit; padding: .3rem .5rem; border: 2px solid var(--ink); border-radius: 10px; margin-left: 6px; }
+.code { font-family: ui-monospace, Consolas, monospace; font-weight: 800; letter-spacing: .12em; background: #fff6d6; border: 2px solid #f2c94c; border-radius: 8px; padding: 0 6px; }

@@ -37,6 +37,7 @@
       <div class="brand" data-app-name></div>
       <div class="topbar-actions">
         <select id="lang-select" class="btn ghost small lang-select" aria-label="Language"></select>
+        <button id="btn-account" class="btn ghost small" type="button">☁️ Sign in</button>
         <a class="btn ghost small" href="dashboard.html" data-i18n>Clinician view</a>
         <button id="btn-voice" class="btn ghost small" aria-pressed="true">🔊 Voice on</button>
       </div>
@@ -155,6 +156,9 @@
   </section>
 
 </main>
+<dialog id="account" class="account-dialog">
+  <div id="account-body"></div>
+</dialog>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

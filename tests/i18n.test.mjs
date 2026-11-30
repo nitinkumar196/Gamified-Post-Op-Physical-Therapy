@@ -28,6 +28,9 @@ function phrases() {
   for (const f of ['js/exercises.js', 'js/setup.js']) {
     for (const m of read(f).matchAll(/msg(?:: | = facing === 0 \? )'([^']+)'/g)) out.add(m[1]);
   }
+  // Sign-in error messages returned by friendlyError()
+  const fe = read('js/app.js').split('function friendlyError')[1]?.split('return m;')[0] ?? '';
+  for (const m of fe.matchAll(/return '([^']+)'/g)) out.add(m[1]);
   out.add('Take a small step forward');
   out.add('Take a small step back');
   // Static page text

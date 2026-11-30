@@ -8,6 +8,8 @@ A browser prototype of the app described in [PLAN.md](PLAN.md). It uses the came
 
 **Languages:** English, Hindi (हिन्दी) and Kannada (ಕನ್ನಡ) for every patient screen, voice cue and family message. Choose on the first screen or from the menu on the home screen. The clinician page is in English. Spoken cues need the phone to have a voice for that language installed; Android usually has Hindi and Kannada Google voices. Without one, cues show as text. The translations in `js/lang/` were written for the prototype and should be checked by a native speaker, ideally a physiotherapist, before real patients use them.
 
+**Accounts and cloud sync (optional):** patients can sign in from ☁️ on the home screen and enter their physiotherapist's 6-character clinic code. Their sessions then sync, and the clinician page (after "Clinician sign in") shows every linked patient's progress and saves prescriptions back to the patient's phone. Everything still works offline and without an account. Backend: Supabase. Run `supabase/schema.sql` once in the project's SQL editor to create the tables and the row-level security rules, which make sure each person only sees their own data.
+
 ## Run it
 
 You need Python (already installed) and Chrome or Edge.
@@ -56,6 +58,7 @@ Progress is saved per browser, so the phone and the laptop each keep their own h
 | `js/filters.js` | Smooths the tracked joints so the wireframe doesn't shake, and rides out brief dropouts |
 | `js/camera.js` | Opens the camera at its widest view, handles zoom and switching between cameras |
 | `js/i18n.js`, `js/lang/` | Translations: every phrase is looked up by its English text, so anything untranslated stays in English |
+| `js/cloud.js`, `supabase/schema.sql` | Optional Supabase sync: accounts, clinic codes, sessions and prescriptions, with row-level security |
 | `js/setup.js` | Set-up check: the safety checklist for each exercise, and the position check that drives the footprints |
 | `js/store.js` | Local storage for profile, protocol and sessions (a backend replaces this later) |
 | `js/dashboard.js` | Clinician page: alerts, stats, ROM trend charts, session log, protocol editor |

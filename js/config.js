@@ -43,3 +43,11 @@ export const MEDIAPIPE = {
   model: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task',
   localDir: 'vendor/mediapipe',
 };
+
+// Cloud sync (Supabase). The publishable key is meant to be public in a web
+// app; row-level security in supabase/schema.sql decides who can read what.
+// Leave url empty to run the app local-only.
+export const SUPABASE = {
+  url: 'https://cnrjwmmeegjvysgspbnv.supabase.co',
+  key: 'sb_publishable_iAPgzeuwuxXf3PLToA4OxQ_EN_gOXlj',
+};

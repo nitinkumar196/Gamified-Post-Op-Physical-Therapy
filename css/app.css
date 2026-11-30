@@ -303,3 +303,11 @@ p { margin: .4rem 0; }
   background: var(--ink); color: #fff; padding: .7rem 1rem; border-radius: 12px; max-width: min(92vw, 520px);
   font-size: .95rem; box-shadow: var(--shadow);
 }
+
+/* Account dialog */
+.account-dialog { border: 3px solid var(--ink); border-radius: var(--radius); padding: 24px; width: min(92vw, 440px); box-shadow: var(--shadow); }
+.account-dialog::backdrop { background: rgba(15, 23, 32, .55); }
+.account-dialog h2 { margin-top: 0; }
+.acc-form { display: grid; gap: 4px; }
+.acc-form .btn.big { margin-top: 10px; }
+.account-dialog .link { display: block; margin: 12px auto 0; }

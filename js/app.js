@@ -15,6 +15,7 @@ import { tr, setLang, getLang, LANGS, langInfo, translatePage, countWord } from 
 import { heartSVG } from './avatar.js';
 import { gardenState, gardenSVG, newMilestones } from './garden.js';
 import * as store from './store.js';
+import * as cloud from './cloud.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -126,6 +127,7 @@ function renderHome() {
     `<button type="button" class="btn ghost small" data-practice="${def.id}">${def.icon} ${tr(def.short)}</button>`).join('');
   for (const b of document.querySelectorAll('[data-practice]')) b.onclick = () => startSession([b.dataset.practice]);
   updateVoiceButton();
+  updateAccountButton();
   show('home');
 }
 
@@ -711,6 +713,7 @@ function finishSession() {
   const before = store.stats();
   const gardenBefore = garden();
   store.addSession(record);
+  syncUp([record]);
   const after = store.stats();
   renderSummary(record, before, after, gardenBefore, garden());
 }
@@ -792,3 +795,133 @@ S.profile = store.getProfile();
 S.protocol = store.getProtocol();
 if (S.profile) renderHome();
 else show('onboard');
+syncDown();
+
+// ───────────────────────── Account & cloud sync ─────────────────────────
+// Optional: the app works fully offline. Signing in lets the physio see
+// progress on the clinician page and send an updated prescription.
+
+const A = { user: null, profile: null, physio: null, syncing: false, error: '' };
+
+async function updateAccountButton() {
+  A.user ??= await cloud.currentUser('patient');
+  const pending = cloud.outboxSize();
+  $('btn-account').textContent = A.user
+    ? (pending ? tr('☁️ {n} waiting to sync', { n: pending }) : tr('☁️ Synced'))
+    : tr('☁️ Sign in');
+}
+
+/** Upload sessions in the background; failures stay in the outbox for later. */
+async function syncUp(sessions) {
+  if (!A.user && !(A.user = await cloud.currentUser('patient'))) return;
+  try { await cloud.pushSessions(sessions); } catch (err) { console.warn('Sync failed, will retry', err); }
+  if (!$('screen-home').hidden) updateAccountButton();
+}
+
+/** On start-up and sign-in: send anything waiting, fetch the physio's latest prescription and any sessions from other devices. */
+async function syncDown() {
+  A.user = await cloud.currentUser('patient');
+  if (!A.user || A.syncing) return;
+  A.syncing = true;
+  try {
+    A.profile = await cloud.ensureProfile('patient', { name: S.profile?.name ?? '', family: S.profile?.family ?? '' });
+    A.physio = await cloud.myClinician(A.profile);
+    await cloud.pushSessions([]).catch(() => {});
+    const { sessions, protocol } = await cloud.pullPatient();
+    store.mergeSessions(sessions);
+    if (protocol) store.saveProtocol(protocol);
+    if (!S.profile && A.profile.name) { S.profile = { name: A.profile.name, family: A.profile.family_name }; store.saveProfile(S.profile); }
+    if (S.profile && !$('screen-home').hidden) renderHome();
+  } catch (err) {
+    console.warn('Sync failed', err);
+  } finally {
+    A.syncing = false;
+  }
+}
+
+function accountView() {
+  const msg = A.error ? `<p class="alert">${esc(A.error)}</p>` : '';
+  if (!A.user) {
+    return `<h2>${tr('Sign in to sync')}</h2>
+      <p class="muted">${tr('Optional. Your physiotherapist will see your progress, and can update your exercises.')}</p>
+      ${msg}
+      <form id="acc-form" class="acc-form">
+        <label class="field"><span>${tr('Email')}</span><input id="acc-email" type="email" autocomplete="email" required></label>
+        <label class="field"><span>${tr('Password')}</span><input id="acc-pass" type="password" autocomplete="current-password" minlength="6" required></label>
+        <button class="btn primary big" type="submit" data-mode="in">${tr('Sign in')}</button>
+        <button class="btn ghost big" type="submit" data-mode="up">${tr('Create account')}</button>
+      </form>
+      <button class="link" id="acc-close" type="button">${tr('Not now')}</button>`;
+  }
+  const physio = A.physio
+    ? `<p class="good-text"><b>✓ ${tr('Linked to {name}', { name: esc(A.physio.name || tr('your physiotherapist')) })}</b></p>`
+    : `<form id="acc-link" class="acc-form">
+         <label class="field"><span>${tr('Clinic code from your physiotherapist')}</span><input id="acc-code" maxlength="6" autocapitalize="characters" required></label>
+         <button class="btn primary big" type="submit">${tr('Link')}</button>
+       </form>`;
+  return `<h2>☁️ ${tr('Signed in')}</h2>
+    <p class="muted">${esc(A.user.email || '')}</p>
+    ${msg}
+    ${physio}
+    <p class="muted small">${tr('Sessions on this phone are synced automatically.')}</p>
+    <button class="btn ghost" id="acc-out" type="button">${tr('Sign out')}</button>
+    <button class="link" id="acc-close" type="button">${tr('Close')}</button>`;
+}
+
+function renderAccount() {
+  $('account-body').innerHTML = accountView();
+  $('acc-close').onclick = () => $('account').close();
+  const form = $('acc-form');
+  if (form) {
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const mode = e.submitter?.dataset.mode || 'in';
+      const email = $('acc-email').value.trim(), pass = $('acc-pass').value;
+      A.error = '';
+      try {
+        if (mode === 'up') {
+          const r = await cloud.signUp('patient', email, pass);
+          if (r.needsConfirm) { A.error = tr('Check your email and tap the link to confirm, then sign in here.'); renderAccount(); return; }
+        } else {
+          await cloud.signIn('patient', email, pass);
+        }
+        A.user = await cloud.currentUser('patient');
+        await syncUp(store.getSessions());
+        await syncDown();
+      } catch (err) {
+        A.error = tr(friendlyError(err));
+      }
+      renderAccount();
+      updateAccountButton();
+    };
+  }
+  const link = $('acc-link');
+  if (link) {
+    link.onsubmit = async (e) => {
+      e.preventDefault();
+      A.error = '';
+      try {
+        await cloud.linkToClinician($('acc-code').value);
+        await syncDown();
+      } catch (err) { A.error = tr(friendlyError(err)); }
+      renderAccount();
+    };
+  }
+  const out = $('acc-out');
+  if (out) out.onclick = async () => { await cloud.signOut('patient'); Object.assign(A, { user: null, profile: null, physio: null, error: '' }); renderAccount(); updateAccountButton(); };
+}
+
+function friendlyError(err) {
+  const m = String(err?.message || err);
+  if (/invalid login/i.test(m)) return 'Wrong email or password.';
+  if (/already registered/i.test(m)) return 'That email already has an account. Sign in instead.';
+  if (/email not confirmed/i.test(m)) return 'Please confirm your email first (check your inbox).';
+  if (/No physiotherapist has that code/i.test(m)) return 'No physiotherapist has that code. Check it and try again.';
+  if (/clinician account/i.test(m)) return 'This account is a clinician account. Use a separate patient account here.';
+  if (/password/i.test(m) && /6/.test(m)) return 'Password must be at least 6 characters.';
+  if (/fetch|network|Failed to load/i.test(m)) return 'Can’t reach the server. Check your internet connection.';
+  return m;
+}
+
+$('btn-account').onclick = () => { A.error = ''; renderAccount(); $('account').showModal(); };
+window.addEventListener('online', () => syncUp([]));

@@ -1,8 +1,28 @@
 // Clinician dashboard: alerts, adherence and form stats, ROM trend charts,
-// session log and the protocol editor. Reads the same local data as the
-// patient app (the full product would read it from the backend).
+// session log and the protocol editor.
+// Two sources: "this device" (the local demo data) or, once a clinician signs
+// in, any patient who has linked to them with the clinic code (from Supabase).
 import { EXERCISES } from './exercises.js';
 import * as store from './store.js';
+import * as cloud from './cloud.js';
+
+// What the page is showing: local data, or a linked patient's cloud data.
+const V = { source: 'local', patient: null, data: null, me: null, patients: [], error: '' };
+
+function currentData() {
+  if (V.source === 'cloud' && V.data) {
+    return {
+      profile: { name: V.patient.name || 'Patient' },
+      protocol: store.normalizeProtocol(V.data.protocol || {}),
+      sessions: [...V.data.sessions].sort((a, b) => a.startedAt.localeCompare(b.startedAt)),
+    };
+  }
+  return {
+    profile: store.getProfile(),
+    protocol: store.getProtocol(),
+    sessions: store.getSessions().sort((a, b) => a.startedAt.localeCompare(b.startedAt)),
+  };
+}
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -13,15 +33,17 @@ const FAULT_NAMES = {
 };
 
 function render() {
-  const profile = store.getProfile();
-  const protocol = store.getProtocol();
-  const sessions = store.getSessions().sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  const { profile, protocol, sessions } = currentData();
   const st = store.stats(sessions);
 
   $('d-patient').textContent = profile ? profile.name : 'No patient yet';
-  $('d-sub').textContent = profile
-    ? `Post-op knee rehab · ${sessions.length} session${sessions.length === 1 ? '' : 's'} logged`
-    : 'Open the patient app first, or load the demo history.';
+  $('d-sub').textContent = V.source === 'cloud'
+    ? `Synced patient · ${sessions.length} session${sessions.length === 1 ? '' : 's'} logged`
+    : profile
+      ? `This device (demo data) · ${sessions.length} session${sessions.length === 1 ? '' : 's'} logged`
+      : 'Open the patient app first, or load the demo history.';
+  $('d-seed').hidden = V.source === 'cloud';
+  renderClinic();
 
   renderAlerts(sessions);
   renderTiles(sessions, st);
@@ -199,10 +221,10 @@ function renderProtocol(p) {
       <span class="saved" id="d-saved" hidden>Saved ✓</span>
     </div>`;
 
-  form.onsubmit = (ev) => {
+  form.onsubmit = async (ev) => {
     ev.preventDefault();
     const fd = new FormData(form);
-    const next = store.getProtocol();
+    const next = structuredClone(currentData().protocol);
     next.side = fd.get('side');
     next.painStopsAfter = +fd.get('painStopsAfter');
     next.setupCheck = fd.get('setupCheck') === 'on';
@@ -211,12 +233,19 @@ function renderProtocol(p) {
       rx.enabled = fd.get(`${id}.enabled`) === 'on';
       for (const [k] of [...FIELDS, ['safetyLimit']]) if (fd.has(`${id}.${k}`)) rx[k] = +fd.get(`${id}.${k}`);
     }
-    store.saveProtocol(next);
+    try {
+      if (V.source === 'cloud') { await cloud.saveProtocolFor(V.patient.id, next); V.data.protocol = next; }
+      else store.saveProtocol(next);
+    } catch (err) { alert(`Could not save: ${err.message}`); return; }
     render();
     $('d-saved').hidden = false;
     setTimeout(() => { const s = $('d-saved'); if (s) s.hidden = true; }, 2000);
   };
-  $('d-defaults').onclick = () => { store.saveProtocol({}); render(); };
+  $('d-defaults').onclick = async () => {
+    if (V.source === 'cloud') { await cloud.saveProtocolFor(V.patient.id, {}); V.data.protocol = {}; }
+    else store.saveProtocol({});
+    render();
+  };
 }
 
 $('d-seed').onclick = () => {
@@ -226,4 +255,98 @@ $('d-seed').onclick = () => {
   render();
 };
 
+// ───────── Clinic account (Supabase) ─────────
+
+function renderClinic() {
+  const box = $('d-clinic');
+  if (!V.me) {
+    box.innerHTML = `<div class="clinic-row">
+      <div><b>☁️ Patients on their own phones</b><br>
+      <span class="muted small">Sign in to see the patients who linked to you with your clinic code. Without signing in, this page shows the demo data on this device.</span></div>
+      <button class="btn primary small" id="d-signin" type="button">Clinician sign in</button></div>`;
+    $('d-signin').onclick = () => { V.error = ''; renderClinicDialog(); $('d-account').showModal(); };
+    return;
+  }
+  const opts = [`<option value="">This device (demo data)</option>`,
+    ...V.patients.map((p) => `<option value="${p.id}" ${V.patient?.id === p.id ? 'selected' : ''}>${esc(p.name || 'Unnamed patient')}</option>`)];
+  box.innerHTML = `<div class="clinic-row">
+      <div><b>${esc(V.me.name || V.me.email)}</b> · clinic code <span class="code">${esc(V.me.clinic_code || '…')}</span><br>
+      <span class="muted small">Give patients this code. They enter it in the patient app under ☁️ Sign in.</span></div>
+      <label class="small">Patient
+        <select id="d-patient-pick">${opts.join('')}</select></label>
+      <button class="btn ghost small" id="d-refresh" type="button">↻ Refresh</button>
+      <button class="btn ghost small" id="d-signout" type="button">Sign out</button>
+    </div>
+    ${V.patients.length ? '' : '<p class="muted small">No patients linked yet.</p>'}
+    ${V.error ? `<p class="alert">${esc(V.error)}</p>` : ''}`;
+  $('d-patient-pick').onchange = (e) => openPatient(e.target.value);
+  $('d-refresh').onclick = () => loadClinic(V.patient?.id);
+  $('d-signout').onclick = async () => {
+    await cloud.signOut('clinician');
+    Object.assign(V, { me: null, patients: [], patient: null, data: null, source: 'local' });
+    render();
+  };
+}
+
+async function openPatient(id) {
+  V.error = '';
+  if (!id) { Object.assign(V, { source: 'local', patient: null, data: null }); render(); return; }
+  try {
+    V.patient = V.patients.find((p) => p.id === id);
+    V.data = await cloud.patientData(id);
+    V.source = 'cloud';
+  } catch (err) { V.error = err.message; }
+  render();
+}
+
+async function loadClinic(keepPatient) {
+  try {
+    if (!(await cloud.currentUser('clinician'))) return;
+    V.me = await cloud.ensureProfile('clinician', { name: V.pendingName || '' });
+    V.me.clinic_code = await cloud.ensureClinicCode(V.me);
+    V.patients = await cloud.listPatients();
+    if (keepPatient) await openPatient(keepPatient);
+    else render();
+  } catch (err) {
+    V.error = err.message;
+    render();
+  }
+}
+
+function renderClinicDialog() {
+  $('d-account-body').innerHTML = `<h2>Clinician sign in</h2>
+    <p class="muted">Use a clinician account, separate from any patient account.</p>
+    ${V.error ? `<p class="alert">${esc(V.error)}</p>` : ''}
+    <form id="d-acc" class="acc-form">
+      <label class="field"><span>Your name (for new accounts)</span><input id="d-name" placeholder="e.g. Dr. Kavya Rao" autocomplete="name"></label>
+      <label class="field"><span>Email</span><input id="d-email" type="email" autocomplete="email" required></label>
+      <label class="field"><span>Password</span><input id="d-pass" type="password" minlength="6" autocomplete="current-password" required></label>
+      <button class="btn primary big" type="submit" data-mode="in">Sign in</button>
+      <button class="btn ghost big" type="submit" data-mode="up">Create clinician account</button>
+    </form>
+    <button class="link" id="d-acc-close" type="button">Cancel</button>`;
+  $('d-acc-close').onclick = () => $('d-account').close();
+  $('d-acc').onsubmit = async (e) => {
+    e.preventDefault();
+    const mode = e.submitter?.dataset.mode || 'in';
+    V.error = '';
+    V.pendingName = $('d-name').value.trim();
+    try {
+      if (mode === 'up') {
+        if (!V.pendingName) throw new Error('Please enter your name for the new account.');
+        const r = await cloud.signUp('clinician', $('d-email').value.trim(), $('d-pass').value);
+        if (r.needsConfirm) throw new Error('Check your email and click the link to confirm, then sign in here.');
+      } else {
+        await cloud.signIn('clinician', $('d-email').value.trim(), $('d-pass').value);
+      }
+      $('d-account').close();
+      await loadClinic();
+    } catch (err) {
+      V.error = /invalid login/i.test(err.message) ? 'Wrong email or password.' : err.message;
+      renderClinicDialog();
+    }
+  };
+}
+
 render();
+loadClinic();

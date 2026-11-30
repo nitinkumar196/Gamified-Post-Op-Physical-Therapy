@@ -31,8 +31,10 @@ export const saveProfile = (p) => write(K.profile, p);
 export const getSettings = () => ({ voice: true, ...read(K.settings, {}) });
 export const saveSettings = (s) => write(K.settings, s);
 
-export function getProtocol() {
-  const saved = read(K.protocol, {});
+export const getProtocol = () => normalizeProtocol(read(K.protocol, {}));
+
+/** Fill in any missing values from the defaults (also used for prescriptions from the cloud). */
+export function normalizeProtocol(saved = {}) {
   const merged = { ...clone(DEFAULT_PROTOCOL), ...saved, exercises: clone(DEFAULT_PROTOCOL.exercises) };
   for (const id in merged.exercises) Object.assign(merged.exercises[id], saved.exercises?.[id] ?? {});
   return merged;
@@ -44,6 +46,16 @@ export function addSession(s) {
   const all = getSessions();
   all.push(s);
   write(K.sessions, all);
+}
+
+/** Add sessions from the cloud that this device doesn't have yet (matched by id). */
+export function mergeSessions(remote) {
+  const local = getSessions();
+  const key = (s) => s.id.replace(/^[0-9a-f-]{36}:/, '');
+  const have = new Set(local.map(key));
+  const added = remote.filter((s) => !have.has(key(s)));
+  if (added.length) write(K.sessions, [...local, ...added].sort((a, b) => a.startedAt.localeCompare(b.startedAt)));
+  return added.length;
 }
 
 export function stats(sessions = getSessions()) {
