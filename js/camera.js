@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 // Camera handling, tuned to show as much of the room as possible:
 // - ask for the sensor's native 4:3 shape (asking for 16:9 makes phones crop
 //   the top and bottom of the picture, which "zooms in")
@@ -53,6 +54,6 @@ export async function listCameras() {
 
 /** Short, friendly name for the on-screen message after switching. */
 export function cameraName(cam) {
-  if (/ultra ?wide/i.test(cam.label)) return 'Ultra-wide camera';
-  return cam.front ? 'Front camera' : 'Back camera';
+  if (/ultra ?wide/i.test(cam.label)) return tr('Ultra-wide camera');
+  return tr(cam.front ? 'Front camera' : 'Back camera');
 }

@@ -5,6 +5,7 @@
 // Numbers (targets, reps, holds, limits) come from the clinician protocol.
 import { angleAt, angleFromHorizontal, angleFromVertical, pointAtAngle, add, sub, len } from './geometry.js';
 import { TRACKING } from './config.js';
+import { tr } from './i18n.js';
 
 // MediaPipe landmark indices as [left, right].
 export const IDX = {
@@ -305,17 +306,17 @@ export const EXERCISES = {
 
 // Wording used on screens and by the voice coach.
 const TEXT = {
-  kneeExtension: { icon: '🦵', goal: (t) => `Straighten your knee to ${t}°`, intro: 'Slowly straighten your knee.',
+  kneeExtension: { icon: '🦵', goal: (t) => tr('Straighten your knee to {t}°', { t }), intro: 'Slowly straighten your knee.',
     help: 'Knee angle when straightening (180° = fully straight).' },
-  miniSquat: { icon: '🧍', goal: (t) => `Bend your knees to ${t}°`, intro: 'Slowly bend your knees.',
+  miniSquat: { icon: '🧍', goal: (t) => tr('Bend your knees to {t}°', { t }), intro: 'Slowly bend your knees.',
     help: 'Knee angle at the bottom of the squat (lower = deeper). The safety limit is the deepest allowed.' },
-  sitToStand: { icon: '🪑', goal: (t) => `Stand up until your knee reaches ${t}°`, intro: 'Lean forward, push through your heels and stand up.',
+  sitToStand: { icon: '🪑', goal: (t) => tr('Stand up until your knee reaches {t}°', { t }), intro: 'Lean forward, push through your heels and stand up.',
     help: 'Knee angle when standing (180° = fully straight).' },
-  heelSlide: { icon: '🛏️', goal: (t) => `Bend your knee to ${t}°`, intro: 'Slowly slide your heel towards you.',
+  heelSlide: { icon: '🛏️', goal: (t) => tr('Bend your knee to {t}°', { t }), intro: 'Slowly slide your heel towards you.',
     help: 'Knee angle at the full bend (lower = more bend).' },
-  slr: { icon: '⬆️', goal: (t) => `Lift your straight leg ${t}° off the bed`, intro: 'Tighten your thigh and lift your straight leg.',
+  slr: { icon: '⬆️', goal: (t) => tr('Lift your straight leg {t}° off the bed', { t }), intro: 'Tighten your thigh and lift your straight leg.',
     help: 'How far the straight leg lifts off the bed, in degrees.' },
-  hipAbduction: { icon: '↔️', goal: (t) => `Lift your leg ${t}° out to the side`, intro: 'Lift your leg out to the side.',
+  hipAbduction: { icon: '↔️', goal: (t) => tr('Lift your leg {t}° out to the side', { t }), intro: 'Lift your leg out to the side.',
     help: 'How far the leg moves out from pointing straight down, in degrees.' },
 };
 for (const [id, t] of Object.entries(TEXT)) Object.assign(EXERCISES[id], t);

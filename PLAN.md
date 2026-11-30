@@ -152,7 +152,7 @@ Safety rules for the game layer: no timers that push speed, no leaderboards betw
 ### Phase 1: MVP (about 6–8 weeks)
 - Backend (Supabase): accounts, patient ↔ clinician linking, session sync, offline-first.
 - Calibration step: measure the patient's resting angles on day 1 and use them as the baseline.
-- Reminders (push notifications), PWA install, Hindi and Kannada voice and UI.
+- Reminders (push notifications), PWA install. (Hindi and Kannada UI and voice are already in the prototype; get them reviewed by native-speaking physiotherapists.)
 - Real clinician dashboard (React), multi-patient list, alerts inbox.
 
 ### Phase 2: Pilot-ready (about 6 weeks)

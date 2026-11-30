@@ -10,6 +10,7 @@
 // - missing 2+ days makes it droop and fade a little, but nothing ever dies.
 //   Effort counts: easier versions and sessions stopped for pain still water it.
 import { dayKey, stats } from './store.js';
+import { tr } from './i18n.js';
 
 const DAY = 86400000;
 // Which flower each exercise grows.
@@ -91,14 +92,13 @@ export function gardenState(sessions, { kneeTarget = 155 } = {}) {
 
 function nextGoal(achieved, streak, count) {
   const m = MILESTONES.find((x) => !achieved.has(x.key));
-  if (!m) return '🌳 Your garden is in full bloom. Keep it watered!';
-  if (m.key === 'sun') return `☀️ ${3 - streak} more day${3 - streak === 1 ? '' : 's'} in a row for full sunshine`;
-  if (m.key === 'butterfly' || m.key === 'butterflies') {
-    const need = (m.key === 'butterfly' ? 5 : 7) - streak;
-    return `🦋 ${need} more day${need === 1 ? '' : 's'} in a row ${m.key === 'butterfly' ? 'to attract a butterfly' : 'for a second butterfly'}`;
-  }
-  if (m.key === 'full') return `🌻 ${SLOTS.length - count} more plants to fill the garden`;
-  return `${m.icon} ${m.hint}`;
+  if (!m) return tr('🌳 Your garden is in full bloom. Keep it watered!');
+  const days = (n, phrase) => tr(n === 1 ? `${phrase.icon} 1 more day in a row ${phrase.text}` : `${phrase.icon} {n} more days in a row ${phrase.text}`, { n });
+  if (m.key === 'sun') return days(3 - streak, { icon: '☀️', text: 'for full sunshine' });
+  if (m.key === 'butterfly') return days(5 - streak, { icon: '🦋', text: 'to attract a butterfly' });
+  if (m.key === 'butterflies') return days(7 - streak, { icon: '🦋', text: 'for a second butterfly' });
+  if (m.key === 'full') return tr('🌻 {n} more plants to fill the garden', { n: SLOTS.length - count });
+  return tr(`${m.icon} ${m.hint}`);
 }
 
 /** Milestones reached between two garden states (for the session summary). */

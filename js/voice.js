@@ -1,5 +1,9 @@
 // Voice coach: speaks short cues and shows them in the on-screen speech bubble.
 // Cues are throttled per key so the patient isn't nagged every frame.
+// Everything said goes through tr(), so cues come out in the chosen language.
+import { tr, langInfo } from './i18n.js';
+
+export { countWord } from './i18n.js';
 
 export class Coach {
   constructor({ onCue = () => {}, enabled = true } = {}) {
@@ -7,16 +11,25 @@ export class Coach {
     this.enabled = enabled;
     this.last = new Map();
     this.voice = null;
+    this.hasVoice = true;
     if ('speechSynthesis' in window) {
-      const pick = () => {
-        const voices = speechSynthesis.getVoices();
-        this.voice = voices.find((v) => v.lang === 'en-IN') ||
-                     voices.find((v) => v.lang?.startsWith('en-GB')) ||
-                     voices.find((v) => v.lang?.startsWith('en')) || null;
-      };
-      pick();
-      speechSynthesis.addEventListener?.('voiceschanged', pick);
+      this.pickVoice();
+      speechSynthesis.addEventListener?.('voiceschanged', () => this.pickVoice());
     }
+  }
+
+  /** Choose the best installed voice for the current language. */
+  pickVoice() {
+    if (!('speechSynthesis' in window)) return;
+    const want = langInfo().voice;              // e.g. 'hi-IN'
+    const base = want.split('-')[0];            // e.g. 'hi'
+    const voices = speechSynthesis.getVoices();
+    const norm = (l) => (l || '').replace('_', '-').toLowerCase();
+    this.voice = voices.find((v) => norm(v.lang) === want.toLowerCase()) ||
+                 voices.find((v) => norm(v.lang).startsWith(base)) ||
+                 (base === 'en' ? voices.find((v) => norm(v.lang).startsWith('en')) : null) || null;
+    // If the voice list hasn't loaded yet we can't tell; assume yes until it has.
+    this.hasVoice = !voices.length || !!this.voice;
   }
 
   /** Returns true if the cue was delivered (not throttled). */
@@ -24,10 +37,12 @@ export class Coach {
     const now = performance.now();
     if (now - (this.last.get(key) ?? -Infinity) < gap) return false;
     this.last.set(key, now);
-    this.onCue(text);
+    const said = tr(text);
+    this.onCue(said);
     if (this.enabled && speak && 'speechSynthesis' in window) {
       speechSynthesis.cancel(); // latest cue wins: feedback must be timely
-      const u = new SpeechSynthesisUtterance(text);
+      const u = new SpeechSynthesisUtterance(said);
+      u.lang = langInfo().voice;
       if (this.voice) u.voice = this.voice;
       u.rate = 0.95;
       speechSynthesis.speak(u);
@@ -37,7 +52,3 @@ export class Coach {
 
   stop() { if ('speechSynthesis' in window) speechSynthesis.cancel(); }
 }
-
-const WORDS = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten',
-  'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen'];
-export const countWord = (n) => WORDS[n] ?? String(n);

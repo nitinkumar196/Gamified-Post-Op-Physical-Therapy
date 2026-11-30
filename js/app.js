@@ -10,7 +10,8 @@ import { drawOverlay, drawFootprints } from './overlay.js';
 import { SAFETY, HOLD_STILL_MS, positionCheck } from './setup.js';
 import { Simulator, SIM_SIZE } from './sim.js';
 import { openCamera, listCameras, setZoom, cameraName } from './camera.js';
-import { Coach, countWord } from './voice.js';
+import { Coach } from './voice.js';
+import { tr, setLang, getLang, LANGS, langInfo, translatePage, countWord } from './i18n.js';
 import { heartSVG } from './avatar.js';
 import { gardenState, gardenSVG, newMilestones } from './garden.js';
 import * as store from './store.js';
@@ -29,7 +30,44 @@ document.title = APP_NAME;
 document.querySelectorAll('[data-avatar]').forEach((el) => { el.innerHTML = heartSVG(+el.dataset.avatar); });
 
 const settings = store.getSettings();
+setLang(settings.lang || 'en');
 const coach = new Coach({ enabled: settings.voice, onCue: showCue });
+
+// ───────────────────────── Language ─────────────────────────
+
+function changeLang(code) {
+  setLang(code);
+  store.saveSettings({ ...store.getSettings(), lang: code });
+  coach.pickVoice();
+  translatePage();
+  renderLangPickers();
+  if (!$('screen-home').hidden) renderHome();
+  if (code !== 'en' && !coach.hasVoice) {
+    showToast(tr('Voice coaching in {lang} isn’t installed on this device, so cues will show on screen only.', { lang: LANGS[code].label }));
+  }
+}
+
+function renderLangPickers() {
+  $('lang-buttons').innerHTML = Object.entries(LANGS).map(([code, l]) =>
+    `<button type="button" class="btn ${code === getLang() ? 'primary' : 'ghost'} small" data-lang="${code}" aria-pressed="${code === getLang()}">${l.label}</button>`).join('');
+  for (const b of document.querySelectorAll('[data-lang]')) b.onclick = () => changeLang(b.dataset.lang);
+  $('lang-select').innerHTML = Object.entries(LANGS).map(([code, l]) =>
+    `<option value="${code}" ${code === getLang() ? 'selected' : ''}>${l.label}</option>`).join('');
+  $('lang-select').onchange = (e) => changeLang(e.target.value);
+}
+
+let toastTimer = 0;
+function showToast(text) {
+  let el = document.getElementById('toast');
+  if (!el) { el = document.createElement('div'); el.id = 'toast'; el.className = 'toast'; el.setAttribute('role', 'status'); document.body.append(el); }
+  el.textContent = text;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 6000);
+}
+
+translatePage();
+renderLangPickers();
 const canvas = $('canvas');
 const ctx = canvas.getContext('2d');
 const video = $('video');
@@ -53,7 +91,7 @@ const S = {
 
 function greetingWord() {
   const h = new Date().getHours();
-  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  return tr(h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening');
 }
 
 function enabledPlan() {
@@ -64,34 +102,35 @@ function renderHome() {
   S.protocol = store.getProtocol();
   const st = store.stats();
   const name = S.profile.name;
-  $('greeting').innerHTML = `${greetingWord()}!<br>Let’s heal ${esc(name)} today`;
+  $('greeting').innerHTML = `${greetingWord()}!<br>${esc(tr('Let’s heal {name} today', { name }))}`;
   const g = garden();
-  $('home-garden').innerHTML = gardenSVG(g, { label: `${name}'s recovery garden` });
-  $('garden-title').textContent = `${name}'s recovery garden · ${g.plants.length} plant${g.plants.length === 1 ? '' : 's'}`;
+  const gardenName = tr("{name}'s recovery garden", { name });
+  $('home-garden').innerHTML = gardenSVG(g, { label: gardenName });
+  $('garden-title').textContent = `${gardenName} · ${tr(g.plants.length === 1 ? '1 plant' : '{n} plants', { n: g.plants.length })}`;
   $('garden-next').textContent = g.missed >= 2
-    ? '🌧️ Your garden misses you. One session today will perk it right up.'
-    : st.doneToday ? `Watered today ✓  Next: ${g.next}` : g.next;
+    ? tr('🌧️ Your garden misses you. One session today will perk it right up.')
+    : st.doneToday ? tr('Watered today ✓  Next: {next}', { next: g.next }) : g.next;
   $('st-level').textContent = st.level;
   $('st-xpbar').style.width = `${(st.intoLevel / st.perLevel) * 100}%`;
-  $('st-xp').textContent = `${st.intoLevel} / ${st.perLevel} XP to level ${st.level + 1}`;
-  $('st-streak').textContent = `Day ${st.streak}`;
-  $('st-streak-sub').textContent = st.doneToday ? 'Done today ✓' : st.streak ? 'Keep it going today!' : 'Start your streak today';
+  $('st-xp').textContent = tr('{a} / {b} XP to level {c}', { a: st.intoLevel, b: st.perLevel, c: st.level + 1 });
+  $('st-streak').textContent = tr('Day {n}', { n: st.streak });
+  $('st-streak-sub').textContent = tr(st.doneToday ? 'Done today ✓' : st.streak ? 'Keep it going today!' : 'Start your streak today');
   $('plan-list').innerHTML = enabledPlan().map((id) => {
     const def = EXERCISES[id];
     const rx = prescription(id, S.protocol, 'normal');
     return `<li><span class="plan-icon">${def.icon}</span>
-      <span><b>${def.name}</b><br><span class="muted">${rx.reps} reps · ${def.goal(rx.target)} · hold ${rx.holdMs / 1000}s</span></span></li>`;
-  }).join('') || '<li class="muted">No exercises prescribed. Ask your physiotherapist.</li>';
+      <span><b>${tr(def.name)}</b><br><span class="muted">${tr('{n} reps', { n: rx.reps })} · ${def.goal(rx.target)} · ${tr('hold {s}s', { s: rx.holdMs / 1000 })}</span></span></li>`;
+  }).join('') || `<li class="muted">${tr('No exercises prescribed. Ask your physiotherapist.')}</li>`;
   $('btn-start').disabled = !enabledPlan().length;
   $('practice-list').innerHTML = Object.values(EXERCISES).map((def) =>
-    `<button type="button" class="btn ghost small" data-practice="${def.id}">${def.icon} ${def.short}</button>`).join('');
+    `<button type="button" class="btn ghost small" data-practice="${def.id}">${def.icon} ${tr(def.short)}</button>`).join('');
   for (const b of document.querySelectorAll('[data-practice]')) b.onclick = () => startSession([b.dataset.practice]);
   updateVoiceButton();
   show('home');
 }
 
 function updateVoiceButton() {
-  $('btn-voice').textContent = coach.enabled ? '🔊 Voice on' : '🔇 Voice off';
+  $('btn-voice').textContent = tr(coach.enabled ? '🔊 Voice on' : '🔇 Voice off');
   $('btn-voice').setAttribute('aria-pressed', String(coach.enabled));
 }
 
@@ -103,7 +142,7 @@ $('btn-voice').onclick = () => {
 };
 
 $('btn-reset').onclick = () => {
-  if (confirm('Delete all progress, settings and the clinician protocol on this device?')) {
+  if (confirm(tr('Delete all progress, settings and the clinician protocol on this device?'))) {
     store.resetAll();
     location.reload();
   }
@@ -142,21 +181,21 @@ function goSetup() {
   const def = EXERCISES[id];
   const level = S.session.painSafe ? 'easier' : 'normal';
   const rx = prescription(id, S.protocol, level);
-  $('setup-step').textContent = `Exercise ${S.idx + 1} of ${S.plan.length}`;
-  $('setup-title').textContent = def.name;
-  $('setup-view').textContent = def.view;
-  $('setup-why').textContent = def.why;
-  $('setup-list').innerHTML = def.setup.map((s) => `<li>${esc(s)}</li>`).join('');
+  $('setup-step').textContent = tr('Exercise {i} of {n}', { i: S.idx + 1, n: S.plan.length });
+  $('setup-title').textContent = tr(def.name);
+  $('setup-view').textContent = tr(def.view);
+  $('setup-why').textContent = tr(def.why);
+  $('setup-list').innerHTML = def.setup.map((s) => `<li>${esc(tr(s))}</li>`).join('');
   $('setup-target').textContent =
-    `${def.goal(rx.target)} · hold ${rx.holdMs / 1000}s · ${rx.reps} reps` +
-    (level === 'easier' ? ' (easier version)' : '');
+    `${def.goal(rx.target)} · ${tr('hold {s}s', { s: rx.holdMs / 1000 })} · ${tr('{n} reps', { n: rx.reps })}` +
+    (level === 'easier' ? ` ${tr('(easier version)')}` : '');
   $('source-choice').hidden = !!S.source;
   $('btn-ready').hidden = !S.source;
   setupStatus('');
   show('setup');
 }
 
-function setupStatus(msg) { $('setup-status').textContent = msg; }
+function setupStatus(msg) { $('setup-status').textContent = tr(msg); }
 
 async function startCamera() {
   if (!navigator.mediaDevices?.getUserMedia) {
@@ -218,7 +257,7 @@ async function switchCamera() {
     if (S.ex) { S.ex.counter.reset(); S.ex.smoother.reset(); S.ex.side = S.ex.fixedSide; }
     lmSmoother.reset();
     const n = cameras.findIndex((d) => d.deviceId === cam.deviceId) + 1;
-    showCue(`${cameraName(cam)}${n > 0 ? ` (${n} of ${cameras.length})` : ''}`);
+    showCue(n > 0 ? tr('{cam} ({n} of {m})', { cam: cameraName(cam), n, m: cameras.length }) : cameraName(cam));
   } catch (err) {
     console.error(err);
     showCue('Could not switch camera');
@@ -297,7 +336,7 @@ function beginExercise() {
   lmSmoother.reset();
   if (S.source.kind === 'sim') sim.setExercise(id);
   updateCameraControls();
-  $('hud-name').textContent = def.short;
+  $('hud-name').textContent = tr(def.short);
   $('hud-total').textContent = rx.reps;
   updateLevelChip();
   updateReps();
@@ -317,13 +356,13 @@ function beginExercise() {
 function showSafetyCheck() {
   const items = SAFETY[S.ex.id] ?? [];
   showModal(`<div class="safety-badge" aria-hidden="true">🛡️</div>
-    <h2>Quick safety check</h2>
-    <p class="muted">Tap each one when it’s true for you.</p>
+    <h2>${tr('Quick safety check')}</h2>
+    <p class="muted">${tr('Tap each one when it’s true for you.')}</p>
     <div class="checklist">${items.map((t) =>
-      `<button type="button" class="check-item" aria-pressed="false"><span class="box" aria-hidden="true"></span>${esc(t)}</button>`).join('')}</div>
-    <button class="btn primary big" id="m-safe" disabled>All clear, let’s go</button>
-    <button class="link" id="m-skip-safety" type="button">Skip set-up</button>`);
-  coach.say(`Quick safety check. ${items.join('. ')}.`, { key: 'safety', gap: 0 });
+      `<button type="button" class="check-item" aria-pressed="false"><span class="box" aria-hidden="true"></span>${esc(tr(t))}</button>`).join('')}</div>
+    <button class="btn primary big" id="m-safe" disabled>${tr('All clear, let’s go')}</button>
+    <button class="link" id="m-skip-safety" type="button">${tr('Skip set-up')}</button>`);
+  coach.say(`${tr('Quick safety check.')} ${items.map((t) => tr(t)).join('. ')}.`, { key: 'safety', gap: 0 });
   const boxes = [...document.querySelectorAll('.check-item')];
   for (const b of boxes) {
     b.onclick = () => {
@@ -364,7 +403,7 @@ function setupFrame(ex, pts, j, w, h, now) {
   if (!r.ok) coach.say(r.msg, { key: 'setup', gap: 5000 });
   if (progress >= 1) {
     ex.setup = 'passed';
-    startExercising('Perfect. ');
+    startExercising(`${tr('Perfect.')} `);
   }
 }
 
@@ -375,7 +414,7 @@ function startExercising(prefix = '') {
   updateLevelChip();
   setStatus(null);
   setProgress(0);
-  coach.say(`${prefix}${ex.def.name}. ${ex.def.intro}`, { key: 'intro', gap: 0 });
+  coach.say(`${prefix}${tr(ex.def.name)}. ${tr(ex.def.intro)}`, { key: 'intro', gap: 0 });
 }
 
 function sizeCanvas(w, h) {
@@ -510,7 +549,7 @@ function handleEvent(e) {
       updateReps(true);
       const n = ex.reps.length;
       if (n >= ex.rx.reps) completeExercise();
-      else coach.say(e.quality === 'good' ? `${countWord(n)}! Great form` : countWord(n), { key: 'rep', gap: 0 });
+      else coach.say(e.quality === 'good' ? tr('{n}! Great form', { n: countWord(n) }) : countWord(n), { key: 'rep', gap: 0 });
       break;
     }
   }
@@ -529,7 +568,7 @@ function updateReps(bump = false) {
 function updateLevelChip() {
   const easier = S.ex.level === 'easier';
   const settingUp = S.ex.phase !== 'go';
-  $('hud-level').textContent = settingUp ? 'Set-up check' : easier ? 'Easier version' : 'Normal';
+  $('hud-level').textContent = tr(settingUp ? 'Set-up check' : easier ? 'Easier version' : 'Normal');
   $('hud-level').classList.toggle('easier', easier && !settingUp);
   $('hud-level').classList.toggle('setup', settingUp);
   $('btn-skip-setup').hidden = !settingUp;
@@ -542,13 +581,13 @@ function setStatus(msg) {
   if (msg === statusShown) return;
   statusShown = msg;
   $('hud-status').hidden = !msg;
-  $('hud-status').textContent = msg || '';
+  $('hud-status').textContent = msg ? tr(msg) : '';
 }
 
 let cueTimer = 0;
 function showCue(text) {
   const el = $('cue');
-  el.textContent = text;
+  el.textContent = tr(text);
   el.hidden = false;
   clearTimeout(cueTimer);
   cueTimer = setTimeout(() => { el.hidden = true; }, 2800);
@@ -581,13 +620,13 @@ function reportPain() {
     ex.counter.setLevel({ target: ex.rx.target, holdMs: ex.rx.holdMs });
     updateLevelChip();
     coach.say('Okay. Switching to an easier version. Go gently.', { key: 'pain', gap: 0 });
-    showModal(`<div class="pain-badge">PAIN</div>
-      <h2>Pain noted</h2>
-      <p>Switching to an <b class="good-text">easier version</b>.</p>
-      <p class="muted">Target ${old}° → ${ex.rx.target}°, shorter hold.<br>Logged for your physiotherapist.</p>`, 3000);
+    showModal(`<div class="pain-badge">${tr('PAIN')}</div>
+      <h2>${tr('Pain noted')}</h2>
+      <p class="good-text"><b>${tr('Switching to an easier version.')}</b></p>
+      <p class="muted">${tr('Target {a}° → {b}°, shorter hold.', { a: old, b: ex.rx.target })}<br>${tr('Logged for your physiotherapist.')}</p>`, 3000);
   } else {
     coach.say('Pain noted. Go slowly, and rest whenever you need to.', { key: 'pain', gap: 0 });
-    showModal('<div class="pain-badge">PAIN</div><h2>Pain noted</h2><p class="muted">Logged for your physiotherapist.</p>', 2500);
+    showModal(`<div class="pain-badge">${tr('PAIN')}</div><h2>${tr('Pain noted')}</h2><p class="muted">${tr('Logged for your physiotherapist.')}</p>`, 2500);
   }
 }
 
@@ -596,11 +635,11 @@ function stopForPain() {
   S.session.stoppedForPain = true;
   finalizeExercise(false);
   coach.say('Let’s stop here for today and rest. Your physiotherapist has been notified.', { key: 'stop', gap: 0 });
-  showModal(`<div class="pain-badge">PAIN</div>
-    <h2>Let’s rest for today</h2>
-    <p>You reported pain ${S.session.painEvents.length} times, so we’ve stopped the session to keep you safe.</p>
-    <p class="alert">🩺 Your physiotherapist has been alerted.</p>
-    <button class="btn primary big" id="m-summary">See summary</button>`);
+  showModal(`<div class="pain-badge">${tr('PAIN')}</div>
+    <h2>${tr('Let’s rest for today')}</h2>
+    <p>${tr('You reported pain {n} times, so we’ve stopped the session to keep you safe.', { n: S.session.painEvents.length })}</p>
+    <p class="alert">${tr('🩺 Your physiotherapist has been alerted.')}</p>
+    <button class="btn primary big" id="m-summary">${tr('See summary')}</button>`);
   $('m-summary').onclick = finishSession;
 }
 
@@ -630,11 +669,11 @@ function completeExercise() {
   coach.say(ex.def.cues.done, { key: 'done', gap: 0 });
   const next = S.plan[S.idx + 1];
   showModal(`<div class="tick">✓</div>
-    <h2>${ex.def.short} complete!</h2>
-    <p>${ex.reps.length} reps · ${good} with great form</p>
+    <h2>${tr('{name} complete!', { name: tr(ex.def.short) })}</h2>
+    <p>${tr('{n} reps · {g} with great form', { n: ex.reps.length, g: good })}</p>
     <p class="xp-pop">+${xp} XP</p>
-    ${next ? `<button class="btn primary big" id="m-next">Next: ${EXERCISES[next].short}</button>`
-           : '<button class="btn primary big" id="m-summary">See my progress</button>'}`);
+    ${next ? `<button class="btn primary big" id="m-next">${tr('Next: {name}', { name: tr(EXERCISES[next].short) })}</button>`
+           : `<button class="btn primary big" id="m-summary">${tr('See my progress')}</button>`}`);
   if (next) $('m-next').onclick = () => { S.idx++; hideModal(); goSetup(); };
   else $('m-summary').onclick = finishSession;
 }
@@ -689,27 +728,27 @@ function renderSummary(rec, before, after, gardenBefore, gardenAfter) {
   const acc = reps ? Math.round((good / reps) * 100) : 0;
 
   $('sum-levelup').hidden = after.level <= before.level;
-  if (after.level > before.level) $('sum-levelup').textContent = `Level up! You’re now level ${after.level}`;
-  $('sum-garden').innerHTML = gardenSVG(gardenAfter, { grow: rec.id, label: `${S.profile.name}'s recovery garden` });
+  if (after.level > before.level) $('sum-levelup').textContent = tr('Level up! You’re now level {n}', { n: after.level });
+  $('sum-garden').innerHTML = gardenSVG(gardenAfter, { grow: rec.id, label: tr("{name}'s recovery garden", { name: S.profile.name }) });
   const planted = gardenAfter.plants.length - gardenBefore.plants.length;
   const news = newMilestones(gardenBefore, gardenAfter);
   $('sum-garden-news').innerHTML = [
-    planted > 0 ? `<li>🌱 You planted ${planted} new ${planted === 1 ? 'flower' : 'flowers'} today</li>` : '',
-    ...news.map((m) => `<li class="milestone">${m.icon} <b>New in your garden:</b> ${m.label}</li>`),
+    planted > 0 ? `<li>${tr(planted === 1 ? '🌱 You planted 1 new flower today' : '🌱 You planted {n} new flowers today', { n: planted })}</li>` : '',
+    ...news.map((m) => `<li class="milestone">${m.icon} <b>${tr('New in your garden:')}</b> ${tr(m.label)}</li>`),
     `<li class="muted">${gardenAfter.next}</li>`,
   ].join('');
-  $('sum-title').textContent = rec.stoppedForPain ? 'Rest well today' : done === total ? 'Session complete!' : 'Good effort today';
+  $('sum-title').textContent = tr(rec.stoppedForPain ? 'Rest well today' : done === total ? 'Session complete!' : 'Good effort today');
   $('sum-xp').textContent = `+${rec.xp}`;
-  $('sum-streak').textContent = `Day ${after.streak}`;
+  $('sum-streak').textContent = tr('Day {n}', { n: after.streak });
   $('sum-acc').textContent = `${acc}%`;
 
   const lines = rec.exercises.map((r) => {
     const def = EXERCISES[r.id];
-    const best = r.best != null ? ` · best ${r.best}°` : '';
-    return `<li>${r.completed ? '✅' : '⏸️'} <b>${def.short}</b>: ${r.reps}/${r.targetReps} reps${best}${r.level === 'easier' ? ' · easier version' : ''}</li>`;
+    const best = r.best != null ? ` · ${tr('best {n}°', { n: r.best })}` : '';
+    return `<li>${r.completed ? '✅' : '⏸️'} <b>${tr(def.short)}</b>: ${tr('{a}/{b} reps', { a: r.reps, b: r.targetReps })}${best}${r.level === 'easier' ? ` · ${tr('easier version')}` : ''}</li>`;
   });
   if (rec.painEvents.length) {
-    lines.push(`<li>⚠️ Pain reported ${rec.painEvents.length}× ${rec.stoppedForPain ? '· session stopped, physio alerted' : '· switched to easier version'}</li>`);
+    lines.push(`<li>${tr('⚠️ Pain reported {n}×', { n: rec.painEvents.length })} · ${tr(rec.stoppedForPain ? 'session stopped, physio alerted' : 'switched to easier version')}</li>`);
   }
   $('sum-list').innerHTML = lines.join('');
 
@@ -717,28 +756,31 @@ function renderSummary(rec, before, after, gardenBefore, gardenAfter) {
   $('sum-message').textContent = msg;
   $('btn-whatsapp').href = `https://wa.me/?text=${encodeURIComponent(msg)}`;
   $('btn-copy').onclick = async () => {
-    try { await navigator.clipboard.writeText(msg); $('btn-copy').textContent = 'Copied ✓'; } catch { /* ignore */ }
+    try { await navigator.clipboard.writeText(msg); $('btn-copy').textContent = tr('Copied ✓'); } catch { /* ignore */ }
   };
-  $('btn-copy').textContent = 'Copy message';
-  const gardenLine = news.length ? ` New in your garden: ${news.map((m) => m.label.split(':')[0]).join(' and ')}.` : '';
-  coach.say((after.level > before.level ? `Level up! You reached level ${after.level}. Streak: day ${after.streak}.`
-    : `Well done. Streak: day ${after.streak}.`) + gardenLine, { key: 'summary', gap: 0 });
+  $('btn-copy').textContent = tr('Copy message');
+  const gardenLine = news.length ? ` ${tr('New in your garden:')} ${news.map((m) => tr(m.label).split(':')[0]).join(', ')}.` : '';
+  coach.say((after.level > before.level ? tr('Level up! You reached level {n}.', { n: after.level }) : tr('Well done.'))
+    + ` ${tr('Streak: day {n}.', { n: after.streak })}` + gardenLine, { key: 'summary', gap: 0 });
   show('summary');
 }
 
 function familyMessage(rec, done, total, acc, st, g) {
   const who = S.profile.family || S.profile.name;
-  const date = new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
-  const lines = [`🩺 ${who}: ${done}/${total} exercises done${done === total ? ' ✓' : ''} (${date})`];
+  const date = new Date().toLocaleDateString(langInfo().locale, { weekday: 'short', day: 'numeric', month: 'short' });
+  const lines = [`🩺 ${tr('{who}: {done}/{total} exercises done', { who, done, total })}${done === total ? ' ✓' : ''} (${date})`];
   for (const r of rec.exercises) {
-    lines.push(`${r.completed ? '✅' : '⏸️'} ${EXERCISES[r.id].short}: ${r.reps}/${r.targetReps} reps${r.best != null ? `, best ${r.best}°` : ''}`);
+    lines.push(`${r.completed ? '✅' : '⏸️'} ${tr(EXERCISES[r.id].short)}: ${tr('{a}/{b} reps', { a: r.reps, b: r.targetReps })}${r.best != null ? `, ${tr('best {n}°', { n: r.best })}` : ''}`);
   }
-  lines.push(`🎯 Good form: ${acc}%`);
-  lines.push(`🔥 Streak: Day ${st.streak} · Level ${st.level}`);
-  lines.push(`🌻 Recovery garden: ${g.plants.length} plants${g.tree.fruit ? ', and the tree is bearing fruit' : ''}${g.butterflies ? ` 🦋` : ''}`);
-  if (rec.stoppedForPain) lines.push('⚠️ Stopped early because of pain. The physio has been alerted.');
-  else if (rec.painEvents.length) lines.push(`⚠️ Reported pain ${rec.painEvents.length === 1 ? 'once' : `${rec.painEvents.length} times`}, switched to an easier version.`);
-  lines.push(`Sent from ${APP_NAME}`);
+  lines.push(`🎯 ${tr('Good form: {n}%', { n: acc })}`);
+  lines.push(`🔥 ${tr('Streak: Day {s} · Level {l}', { s: st.streak, l: st.level })}`);
+  lines.push(`🌻 ${tr('Recovery garden: {n} plants', { n: g.plants.length })}${g.tree.fruit ? tr(', and the tree is bearing fruit') : ''}${g.butterflies ? ' 🦋' : ''}`);
+  if (rec.stoppedForPain) lines.push(`⚠️ ${tr('Stopped early because of pain. The physio has been alerted.')}`);
+  else if (rec.painEvents.length) {
+    lines.push(`⚠️ ${rec.painEvents.length === 1 ? tr('Reported pain once, switched to an easier version.')
+      : tr('Reported pain {n} times, switched to an easier version.', { n: rec.painEvents.length })}`);
+  }
+  lines.push(tr('Sent from {app}', { app: APP_NAME }));
   return lines.join('\n');
 }
 

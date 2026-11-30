@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 // Draws the AR layer on top of the camera frame: faint full skeleton, the
 // working limb in red/green, the green "ghost" target limb, a motion arc,
 // an angle badge and a hold-timer ring.
@@ -120,7 +121,7 @@ function drawWorking(ctx, segments, color, joint, s) {
 
 function drawBadge(ctx, at, metric, target, good, s, w, h) {
   const text = `${Math.round(metric)}°`;
-  const sub = `target ${target}°`;
+  const sub = tr('target {t}°', { t: target });
   ctx.save();
   ctx.font = `700 ${30 * s}px system-ui, sans-serif`;
   const tw = Math.max(ctx.measureText(text).width, (ctx.font = `500 ${15 * s}px system-ui, sans-serif`, ctx.measureText(sub).width));
