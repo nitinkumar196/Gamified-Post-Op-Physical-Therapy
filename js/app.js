@@ -789,13 +789,6 @@ function familyMessage(rec, done, total, acc, st, g) {
 
 $('btn-home').onclick = () => { coach.stop(); renderHome(); };
 
-// ───────────────────────── Start ─────────────────────────
-
-S.profile = store.getProfile();
-S.protocol = store.getProtocol();
-if (S.profile) renderHome();
-else show('onboard');
-syncDown();
 
 // ───────────────────────── Account & cloud sync ─────────────────────────
 // Optional: the app works fully offline. Signing in lets the physio see
@@ -925,3 +918,11 @@ function friendlyError(err) {
 
 $('btn-account').onclick = () => { A.error = ''; renderAccount(); $('account').showModal(); };
 window.addEventListener('online', () => syncUp([]));
+
+// ───────────────────────── Start (last, so everything above is defined) ─────────────────────────
+
+S.profile = store.getProfile();
+S.protocol = store.getProtocol();
+if (S.profile) renderHome();
+else show('onboard');
+syncDown();

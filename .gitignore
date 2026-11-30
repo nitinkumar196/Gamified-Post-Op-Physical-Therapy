@@ -11,3 +11,6 @@ Thumbs.db
 
 # Temporary local review files
 _review/
+
+# Local test logins
+*.local.md
