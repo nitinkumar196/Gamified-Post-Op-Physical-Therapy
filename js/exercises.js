@@ -8,6 +8,10 @@ import { TRACKING } from './config.js';
 import { tr } from './i18n.js';
 
 // MediaPipe landmark indices as [left, right].
+/** Body parts, in the order they're listed on screen. */
+export const PARTS = ['Knee', 'Hip', 'Shoulder', 'Elbow', 'Ankle & balance'];
+export const byPart = () => PARTS.map((part) => ({ part, list: Object.values(EXERCISES).filter((e) => e.part === part) }));
+
 export const IDX = {
   shoulder: [11, 12], elbow: [13, 14], wrist: [15, 16],
   hip: [23, 24], knee: [25, 26], ankle: [27, 28], heel: [29, 30], toe: [31, 32],
@@ -37,6 +41,7 @@ const ok = (p) => p && p.v >= TRACKING.minVisibility;
 export const EXERCISES = {
   kneeExtension: {
     id: 'kneeExtension',
+    part: 'Knee',
     name: 'Seated Knee Extension',
     short: 'Knee Extension',
     view: 'Side view · seated',
@@ -78,6 +83,7 @@ export const EXERCISES = {
 
   miniSquat: {
     id: 'miniSquat',
+    part: 'Knee',
     name: 'Mini Squat',
     short: 'Mini Squat',
     view: 'Side view · standing',
@@ -119,6 +125,7 @@ export const EXERCISES = {
 
   sitToStand: {
     id: 'sitToStand',
+    part: 'Knee',
     name: 'Sit to Stand',
     short: 'Sit to Stand',
     view: 'Side view · seated',
@@ -161,6 +168,7 @@ export const EXERCISES = {
 
   heelSlide: {
     id: 'heelSlide',
+    part: 'Knee',
     name: 'Heel Slides',
     short: 'Heel Slides',
     view: 'Side view · lying down',
@@ -202,6 +210,7 @@ export const EXERCISES = {
 
   slr: {
     id: 'slr',
+    part: 'Knee',
     name: 'Straight Leg Raise',
     short: 'Leg Raise',
     view: 'Side view · lying down',
@@ -247,6 +256,7 @@ export const EXERCISES = {
 
   hipAbduction: {
     id: 'hipAbduction',
+    part: 'Hip',
     name: 'Standing Hip Abduction',
     short: 'Hip Abduction',
     view: 'Front view · standing',
@@ -301,7 +311,309 @@ export const EXERCISES = {
       visibility: 'Make sure both legs are in view',
     },
   },
+  // ───────── Shoulder ─────────
+  shoulderFlexion: {
+    id: 'shoulderFlexion',
+    part: 'Shoulder',
+    name: 'Shoulder Flexion',
+    short: 'Arm Raise Forward',
+    view: 'Side view · standing',
+    posture: 'upper',
+    range: [90, 180],
+    why: 'Restores the reach you need to lift your arm overhead, comb your hair or reach a shelf.',
+    setup: [
+      'Prop the phone side-on, about 2.5 m away, so your arm is visible when raised above your head.',
+      'Stand or sit tall with your operated arm nearest the camera, thumb pointing up.',
+      'Keeping your elbow straight, raise your arm forwards and up, hold, then lower slowly.',
+    ],
+    direction: 'up',
+    restAt: 35,
+    required: ['shoulder', 'elbow', 'hip'],
+    pickSide: (j0, j1, current) => pickArm(j0, j1, current, 'visible'),
+    metric: (j) => angleAt(j.hip, j.shoulder, j.elbow),
+    working: (j) => [[j.shoulder, j.elbow], ok(j.wrist) ? [j.elbow, j.wrist] : null].filter(Boolean),
+    joint: (j) => j.shoulder,
+    ghost: (j, target) => {
+      const hand = ok(j.wrist) ? j.wrist : j.elbow;
+      const t = pointAtAngle(j.shoulder, j.hip, hand, target);
+      return { lines: [[j.shoulder, t]], dot: t };
+    },
+    arc: (j, ghost) => ({ center: j.shoulder, from: ok(j.wrist) ? j.wrist : j.elbow, to: ghost.dot }),
+    checks: (j) => {
+      const f = [];
+      if (ok(j.wrist) && angleAt(j.shoulder, j.elbow, j.wrist) < 140) f.push({ key: 'elbowBent', msg: 'Keep your elbow straight' });
+      if (angleFromVertical(j.shoulder, j.hip) > 20) f.push({ key: 'leanBack', msg: 'Keep your back straight, don’t lean back' });
+      return f;
+    },
+    cues: {
+      more: 'Raise your arm a little higher',
+      hold: 'Hold it there',
+      lower: 'Good! Now lower your arm slowly',
+      holdBroken: 'Keep it up a little longer',
+      partial: 'Almost! Reach a little higher next time',
+      done: 'Shoulder raises complete. Well done!',
+      visibility: 'Make sure your shoulder, elbow and hip are in view',
+    },
+  },
+
+  shoulderAbduction: {
+    id: 'shoulderAbduction',
+    part: 'Shoulder',
+    name: 'Shoulder Abduction',
+    short: 'Arm Raise Sideways',
+    view: 'Front view · standing',
+    posture: 'upperFront',
+    range: [60, 180],
+    why: 'Helps you lift your arm out to the side again, for dressing and everyday reaching.',
+    setup: [
+      'Prop the phone facing you, about 2.5 m away, so both arms are visible when raised.',
+      'Stand or sit tall with your arms by your sides, palms facing forward.',
+      'Keeping your elbow straight, raise your arm out to the side, hold, then lower slowly.',
+    ],
+    direction: 'up',
+    restAt: 35,
+    required: ['shoulder', 'elbow', 'hip'],
+    pickSide: (j0, j1, current) => pickArm(j0, j1, current, 'moving'),
+    metric: (j) => angleAt(j.hip, j.shoulder, j.elbow),
+    working: (j) => [[j.shoulder, j.elbow], ok(j.wrist) ? [j.elbow, j.wrist] : null].filter(Boolean),
+    joint: (j) => j.shoulder,
+    ghost: (j, target) => {
+      const hand = ok(j.wrist) ? j.wrist : j.elbow;
+      const t = pointAtAngle(j.shoulder, j.hip, hand, target);
+      return { lines: [[j.shoulder, t]], dot: t };
+    },
+    arc: (j, ghost) => ({ center: j.shoulder, from: ok(j.wrist) ? j.wrist : j.elbow, to: ghost.dot }),
+    checks: (j) => {
+      const f = [];
+      if (ok(j.wrist) && angleAt(j.shoulder, j.elbow, j.wrist) < 140) f.push({ key: 'elbowBent', msg: 'Keep your elbow straight' });
+      if (ok(j.oppShoulder) && ok(j.oppHip) && angleFromVertical(mid(j.shoulder, j.oppShoulder), mid(j.hip, j.oppHip)) > 12) {
+        f.push({ key: 'trunkLean', msg: 'Keep your body upright' });
+      }
+      return f;
+    },
+    cues: {
+      more: 'Raise your arm a little higher',
+      hold: 'Hold it there',
+      lower: 'Good! Now lower your arm slowly',
+      holdBroken: 'Keep it up a little longer',
+      partial: 'Almost! Lift a little higher next time',
+      done: 'Side arm raises complete. Great job!',
+      visibility: 'Make sure your shoulders, arms and hips are in view',
+    },
+  },
+
+  // ───────── Elbow ─────────
+  elbowFlexion: {
+    id: 'elbowFlexion',
+    part: 'Elbow',
+    name: 'Elbow Bend and Straighten',
+    short: 'Elbow Bends',
+    view: 'Side view · standing',
+    posture: 'upper',
+    range: [30, 110],
+    why: 'Restores elbow movement for eating, washing and dressing.',
+    setup: [
+      'Prop the phone side-on, about 2 m away, with your operated arm nearest the camera.',
+      'Stand or sit tall with your arm straight by your side, palm facing forward.',
+      'Keeping your elbow by your side, bend it to bring your hand up, hold, then straighten fully.',
+    ],
+    direction: 'down',
+    restAt: 150,
+    required: ['shoulder', 'elbow', 'wrist'],
+    pickSide: (j0, j1, current) => pickArm(j0, j1, current, 'visible'),
+    metric: (j) => angleAt(j.shoulder, j.elbow, j.wrist),
+    working: (j) => [[j.shoulder, j.elbow], [j.elbow, j.wrist]],
+    joint: (j) => j.elbow,
+    ghost: (j, target) => {
+      const t = pointAtAngle(j.elbow, j.shoulder, j.wrist, target);
+      return { lines: [[j.elbow, t]], dot: t };
+    },
+    arc: (j, ghost) => ({ center: j.elbow, from: j.wrist, to: ghost.dot }),
+    checks: (j) => {
+      const f = [];
+      if (ok(j.hip) && angleAt(j.hip, j.shoulder, j.elbow) > 35) f.push({ key: 'elbowDrift', msg: 'Keep your elbow by your side' });
+      return f;
+    },
+    cues: {
+      more: 'Bend your elbow a little more',
+      hold: 'Hold',
+      lower: 'Good! Now straighten your arm fully',
+      holdBroken: 'Hold the bend a moment longer',
+      partial: 'Almost! Bend a little more next time',
+      done: 'Elbow bends complete. Well done!',
+      visibility: 'Make sure your shoulder, elbow and wrist are in view',
+    },
+  },
+
+  // ───────── Hip & back ─────────
+  bridge: {
+    id: 'bridge',
+    part: 'Hip',
+    name: 'Bridges',
+    short: 'Bridges',
+    view: 'Side view · lying down',
+    posture: 'lying',
+    range: [150, 180],
+    minAttempt: 8,
+    why: 'Strengthens the buttocks and lower back, which support walking and standing up.',
+    setup: [
+      'Lie on your back with your knees bent and feet flat. Prop the phone side-on at bed height, about 2 m away.',
+      'Keep your arms by your sides and your feet close to your hips.',
+      'Squeeze your buttocks and lift your hips until your body is in a straight line, hold, then lower.',
+    ],
+    direction: 'up',
+    restAt: 145,
+    required: ['shoulder', 'hip', 'knee'],
+    // Straightness of the shoulder–hip–knee line (180° = a straight bridge).
+    metric: (j) => angleAt(j.shoulder, j.hip, j.knee),
+    working: (j) => [[j.shoulder, j.hip], [j.hip, j.knee], ok(j.ankle) ? [j.knee, j.ankle] : null].filter(Boolean),
+    joint: (j) => j.hip,
+    ghost: (j) => {
+      const a = len(sub(j.hip, j.shoulder)), b = len(sub(j.knee, j.hip));
+      const t = a / (a + b || 1);
+      const dot = add(j.shoulder, { x: (j.knee.x - j.shoulder.x) * t, y: (j.knee.y - j.shoulder.y) * t });
+      return { lines: [[j.shoulder, dot], [dot, j.knee]], dot };
+    },
+    arc: (j, ghost) => ({ center: j.knee, from: j.hip, to: ghost.dot }),
+    checks: (j) => {
+      const f = [];
+      if (ok(j.ankle) && angleAt(j.hip, j.knee, j.ankle) > 120) f.push({ key: 'feetFar', msg: 'Keep your feet close to your hips' });
+      return f;
+    },
+    cues: {
+      more: 'Lift your hips a little higher',
+      hold: 'Hold it up',
+      lower: 'Good! Now lower your hips slowly',
+      holdBroken: 'Keep your hips up a little longer',
+      partial: 'Almost! Lift a little higher next time',
+      done: 'Bridges complete. Excellent!',
+      visibility: 'Make sure your shoulder, hip and knee are in view',
+    },
+  },
+
+  // ───────── Ankle & balance ─────────
+  calfRaise: {
+    id: 'calfRaise',
+    part: 'Ankle & balance',
+    name: 'Calf Raises',
+    short: 'Calf Raises',
+    view: 'Side view · standing',
+    posture: 'standing',
+    range: [10, 45],
+    minAttempt: 6,
+    why: 'Strengthens the calf and ankle for walking, stairs and balance.',
+    setup: [
+      'Prop the phone side-on at ankle height, about 2 m away, so your feet are clearly visible.',
+      'Stand tall holding a counter or chair back, feet hip-width apart.',
+      'Rise up onto your toes, hold, then lower your heels slowly.',
+    ],
+    direction: 'up',
+    restAt: 8,
+    required: ['knee', 'ankle', 'heel', 'toe'],
+    // How far the heel lifts: the foot's tilt from flat, in degrees.
+    metric: (j) => (j.heel.y < j.toe.y ? angleFromHorizontal(j.heel, j.toe) : 0),
+    working: (j) => [ok(j.hip) ? [j.hip, j.knee] : null, [j.knee, j.ankle], [j.heel, j.toe]].filter(Boolean),
+    joint: (j) => j.ankle,
+    ghost: (j, target) => {
+      const r = len(sub(j.heel, j.toe));
+      const back = Math.sign(j.heel.x - j.toe.x) || -1;
+      const rad = (target * Math.PI) / 180;
+      const t = add(j.toe, { x: back * r * Math.cos(rad), y: -r * Math.sin(rad) });
+      return { lines: [[j.toe, t]], dot: t };
+    },
+    arc: (j, ghost) => ({ center: j.toe, from: j.heel, to: ghost.dot }),
+    checks: (j) => {
+      const f = [];
+      if (ok(j.hip) && angleAt(j.hip, j.knee, j.ankle) < 160) f.push({ key: 'kneesBent', msg: 'Keep your knees straight' });
+      return f;
+    },
+    cues: {
+      more: 'Rise up a little higher',
+      hold: 'Hold up on your toes',
+      lower: 'Good! Now lower your heels slowly',
+      holdBroken: 'Stay up a moment longer',
+      partial: 'Almost! Rise a little higher next time',
+      done: 'Calf raises complete. Well done!',
+      visibility: 'Make sure your knee, ankle and foot are in view',
+    },
+  },
+
+  balance: {
+    id: 'balance',
+    part: 'Ankle & balance',
+    name: 'Single-Leg Balance',
+    short: 'Balance',
+    view: 'Front view · standing',
+    posture: 'standingFront',
+    range: [5, 40],
+    unit: '%',
+    minAttempt: 4,
+    why: 'Improves balance and steadiness, which helps prevent falls.',
+    setup: [
+      'Prop the phone facing you, about 2.5 m away, so both legs are in view.',
+      'Stand next to a counter or chair back, with a hand on it or just above it.',
+      'Lift one foot off the floor and balance for as long as the timer asks, then put it down.',
+    ],
+    direction: 'up',
+    restAt: 2,
+    required: ['hip', 'knee', 'ankle'],
+    // The lifted leg is whichever foot is higher.
+    pickSide: (j0, j1, current) => {
+      if (!ok(j0.ankle) || !ok(j1.ankle)) return current ?? 0;
+      if (current == null) return j0.ankle.y <= j1.ankle.y ? 0 : 1;
+      const other = 1 - current;
+      const jo = other ? j1 : j0, jc = current ? j1 : j0;
+      return jo.ankle.y < jc.ankle.y - 15 ? other : current;
+    },
+    // How high the foot is lifted, as a % of leg length.
+    metric: (j) => {
+      if (!ok(j.oppAnkle)) return 0;
+      const leg = len(sub(j.hip, j.knee)) + len(sub(j.knee, j.ankle)) || 1;
+      return Math.max(0, ((j.oppAnkle.y - j.ankle.y) / leg) * 100);
+    },
+    working: (j) => [[j.hip, j.knee], [j.knee, j.ankle]],
+    joint: (j) => j.knee,
+    ghost: (j, target) => {
+      const leg = len(sub(j.hip, j.knee)) + len(sub(j.knee, j.ankle));
+      const ground = ok(j.oppAnkle) ? j.oppAnkle.y : j.ankle.y;
+      const t = { x: j.ankle.x, y: ground - (target / 100) * leg };
+      return { lines: [[j.knee, t]], dot: t, guideY: t.y };
+    },
+    arc: (j, ghost) => ({ center: j.knee, from: j.ankle, to: ghost.dot }),
+    checks: (j) => {
+      const f = [];
+      if (ok(j.shoulder) && ok(j.oppShoulder) && ok(j.oppHip) && angleFromVertical(mid(j.shoulder, j.oppShoulder), mid(j.hip, j.oppHip)) > 12) {
+        f.push({ key: 'sway', msg: 'Stand tall and steady' });
+      }
+      return f;
+    },
+    cues: {
+      more: 'Lift your foot a little higher',
+      hold: 'Balance… keep steady',
+      lower: 'Well balanced! Now put your foot down',
+      holdBroken: 'Try to keep your foot up a little longer',
+      partial: 'Good try! Hold the balance a little longer next time',
+      done: 'Balance practice complete. Great job!',
+      visibility: 'Make sure both legs are in view',
+    },
+  },
 };
+
+// Helpers for the arm exercises.
+function mid(a, b) { return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
+/** Choose the working arm: the one most visible (side view) or the one moving (front view). */
+function pickArm(j0, j1, current, mode) {
+  const vis = (j) => ((j.shoulder?.v ?? 0) + (j.elbow?.v ?? 0) + (j.wrist?.v ?? 0)) / 3;
+  const lift = (j) => (ok(j.hip) && ok(j.shoulder) && ok(j.elbow) ? angleAt(j.hip, j.shoulder, j.elbow) : 0);
+  const score = mode === 'moving' ? lift : vis;
+  const margin = mode === 'moving' ? 8 : 0.15;
+  const s0 = score(j0), s1 = score(j1);
+  if (current == null) return s0 >= s1 ? 0 : 1;
+  if (current === 0 && s1 > s0 + margin) return 1;
+  if (current === 1 && s0 > s1 + margin) return 0;
+  return current;
+}
+
 
 
 // Wording used on screens and by the voice coach.
@@ -318,6 +630,18 @@ const TEXT = {
     help: 'How far the straight leg lifts off the bed, in degrees.' },
   hipAbduction: { icon: '↔️', goal: (t) => tr('Lift your leg {t}° out to the side', { t }), intro: 'Lift your leg out to the side.',
     help: 'How far the leg moves out from pointing straight down, in degrees.' },
+  shoulderFlexion: { icon: '🙋', goal: (t) => tr('Raise your arm forward to {t}°', { t }), intro: 'Keep your elbow straight and raise your arm forwards.',
+    help: 'Angle between your side and your upper arm (180° = straight up).' },
+  shoulderAbduction: { icon: '🤸', goal: (t) => tr('Raise your arm out to the side to {t}°', { t }), intro: 'Keep your elbow straight and raise your arm out to the side.',
+    help: 'Angle between your side and your upper arm, seen from the front.' },
+  elbowFlexion: { icon: '💪', goal: (t) => tr('Bend your elbow to {t}°', { t }), intro: 'Keep your elbow by your side and bend it.',
+    help: 'Elbow angle at the full bend (lower = more bend; 180° = straight).' },
+  bridge: { icon: '🌉', goal: (t) => tr('Lift your hips until your body is at {t}°', { t }), intro: 'Squeeze your buttocks and lift your hips.',
+    help: 'Angle at the hip between shoulder and knee (180° = a straight line).' },
+  calfRaise: { icon: '🦶', goal: (t) => tr('Rise on your toes until your foot tilts {t}°', { t }), intro: 'Rise up onto your toes.',
+    help: 'How far the foot tilts up from flat as the heel lifts.' },
+  balance: { icon: '🧘', goal: (t) => tr('Lift one foot {t}% of your leg length off the floor', { t }), intro: 'Lift one foot and keep your balance.',
+    help: 'How high the foot is lifted, as a percentage of leg length. The hold time is the balance time.' },
 };
 for (const [id, t] of Object.entries(TEXT)) Object.assign(EXERCISES[id], t);
 

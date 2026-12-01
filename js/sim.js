@@ -25,7 +25,10 @@ const noise = (t, k) => Math.sin(t * 7.3 + k) * 0.8 + Math.sin(t * 3.1 + k * 2) 
 const rad = (d) => (d * Math.PI) / 180;
 
 // How far off-position each demo patient starts, so the set-up check has something to fix.
-const START_OFFSET = { kneeExtension: 380, miniSquat: 460, sitToStand: 0, heelSlide: 500, slr: 500, hipAbduction: 480 };
+const START_OFFSET = {
+  kneeExtension: 380, miniSquat: 460, sitToStand: 0, heelSlide: 500, slr: 500, hipAbduction: 480,
+  shoulderFlexion: 460, shoulderAbduction: 480, elbowFlexion: 460, bridge: 600, calfRaise: 460, balance: 480,
+};
 
 export class Simulator {
   constructor() { this.setExercise('kneeExtension'); }
@@ -52,6 +55,9 @@ export class Simulator {
     const make = {
       miniSquat: (x) => this.#squat(x), sitToStand: (x) => this.#sitToStand(x), heelSlide: (x) => this.#heelSlide(x),
       slr: (x) => this.#slr(x), hipAbduction: (x) => this.#hipAbduction(x),
+      shoulderFlexion: (x) => this.#shoulderFlexion(x), shoulderAbduction: (x) => this.#shoulderAbduction(x),
+      elbowFlexion: (x) => this.#elbowFlexion(x), bridge: (x) => this.#bridge(x),
+      calfRaise: (x) => this.#calfRaise(x), balance: (x) => this.#balance(x),
     }[this.id] ?? ((x) => this.#kneeExt(x));
     const raw = make(t);
     const dx = this.#offset(now);
@@ -218,6 +224,126 @@ export class Simulator {
       farElbow: add(farShoulder, { x: 70, y: 85 }), farWrist: add(farShoulder, { x: 150, y: 95 }),
       toe: add(ankle, { x: -4, y: 20 }), heel: add(ankle, { x: 0, y: 6 }),
       farHip, farKnee: add(farHip, { x: 0, y: 160 }), farAnkle: add(farHip, { x: 0, y: 320 }),
+      farVis: [0.95, 0.95, 0.95],
+    };
+  }
+
+
+  /** Standing side-on body (facing right) with a given torso lean; arms are filled in by the caller. */
+  #standingSide(lean = 0) {
+    const ankle = { x: 640, y: 650 };
+    const knee = add(ankle, { x: 0, y: -140 });
+    const hip = add(knee, { x: 0, y: -140 });
+    const torsoDir = rotate({ x: 0, y: -1 }, -lean); // positive lean = leaning back
+    const shoulder = add(hip, scale(torsoDir, 170));
+    const head = add(shoulder, scale(torsoDir, 48));
+    return {
+      kind: 'standing', ankle, knee, hip, shoulder, head, torsoDir,
+      toe: add(ankle, { x: 45, y: 4 }), heel: add(ankle, { x: -12, y: 6 }),
+      farHip: add(hip, { x: -8, y: 3 }), farKnee: add(knee, { x: -10, y: 2 }), farAnkle: add(ankle, { x: -10, y: 0 }),
+    };
+  }
+
+  #shoulderFlexion(t) {
+    const { rep, f } = cycle(t, { rest1: 1.0, rise: 1.6, hold: 1.6, lower: 1.4, rest2: 0.8 });
+    const peaks = [160, 158, 105, 160, 156];
+    const r = rep % peaks.length;
+    const a = 15 + (peaks[r] - 15) * f + noise(t, 7) * 0.4;
+    const B = this.#standingSide(r === 3 ? 30 * f : 0); // rep 4: leans back
+    const down = scale(B.torsoDir, -1);
+    const armDir = rotate(down, -a);
+    return { ...B, elbow: add(B.shoulder, scale(armDir, 90)), wrist: add(B.shoulder, scale(armDir, 175)) };
+  }
+
+  #elbowFlexion(t) {
+    const { rep, f } = cycle(t, { rest1: 1.0, rise: 1.4, hold: 1.4, lower: 1.4, rest2: 0.8 });
+    const peaks = [55, 58, 100, 56, 60]; // smallest elbow angle
+    const r = rep % peaks.length;
+    const theta = 170 - (170 - peaks[r]) * f + noise(t, 8) * 0.4;
+    const B = this.#standingSide(0);
+    const upper = rotate({ x: 0, y: 1 }, -(r === 3 ? 45 * f : 4)); // rep 4: elbow drifts forward
+    const elbow = add(B.shoulder, scale(upper, 90));
+    const fore = rotate(scale(upper, -1), theta);
+    return { ...B, elbow, wrist: add(elbow, scale(fore, 85)) };
+  }
+
+  /** Front-facing body sized so raised arms stay in view. */
+  #frontArms(lean) {
+    const hip = { x: 600, y: 400 }, farHip = { x: 680, y: 400 };
+    const shoulder = { x: 575 + lean, y: 220 }, farShoulder = { x: 705 + lean, y: 220 };
+    return {
+      kind: 'front', hip, farHip, shoulder, farShoulder, head: { x: 640 + lean * 1.2, y: 160 },
+      knee: add(hip, { x: 0, y: 140 }), ankle: add(hip, { x: 0, y: 280 }),
+      farKnee: add(farHip, { x: 0, y: 140 }), farAnkle: add(farHip, { x: 0, y: 280 }),
+      toe: add(hip, { x: -4, y: 298 }), heel: add(hip, { x: 0, y: 286 }),
+      farElbow: add(farShoulder, { x: 10, y: 90 }), farWrist: add(farShoulder, { x: 12, y: 175 }),
+      farVis: [0.95, 0.95, 0.95],
+    };
+  }
+
+  #shoulderAbduction(t) {
+    const { rep, f } = cycle(t, { rest1: 1.0, rise: 1.6, hold: 1.6, lower: 1.4, rest2: 0.8 });
+    const peaks = [128, 126, 80, 127, 124];
+    const r = rep % peaks.length;
+    const a = 12 + (peaks[r] - 12) * f + noise(t, 9) * 0.4;
+    const B = this.#frontArms(r === 3 ? 60 * f : 0); // rep 4: leans the body over
+    const dir = rotate({ x: 0, y: 1 }, a); // the patient's right arm goes out to the left of the picture
+    return { ...B, elbow: add(B.shoulder, scale(dir, 90)), wrist: add(B.shoulder, scale(dir, 175)) };
+  }
+
+  #bridge(t) {
+    const { rep, f } = cycle(t, { rest1: 1.0, rise: 1.4, hold: 2.4, lower: 1.4, rest2: 0.8 });
+    const peaks = [86, 84, 40, 85, 83]; // hip lift in pixels
+    const r = rep % peaks.length;
+    const lift = peaks[r] * f + noise(t, 10) * 0.4;
+    const shoulder = { x: 230, y: 516 };
+    const hip = { x: 470, y: 520 - lift };
+    const knee = { x: 630, y: 380 };
+    const slide = r === 3 ? f : 0; // rep 4: feet slide away
+    const ankle = { x: 700 + 220 * slide, y: 525 - 85 * slide };
+    return {
+      kind: 'lying', shoulder, hip, knee, ankle,
+      head: { x: 168, y: 506 }, elbow: { x: 320, y: 540 }, wrist: { x: 410, y: 546 },
+      toe: add(ankle, { x: 48, y: 4 }), heel: add(ankle, { x: -10, y: 8 }),
+      farHip: add(hip, { x: 4, y: 3 }), farKnee: add(knee, { x: -6, y: 4 }), farAnkle: add(ankle, { x: -6, y: 0 }),
+    };
+  }
+
+  #calfRaise(t) {
+    const { rep, f } = cycle(t, { rest1: 1.0, rise: 1.2, hold: 1.4, lower: 1.2, rest2: 0.8 });
+    const peaks = [28, 27, 15, 28, 26]; // foot tilt in degrees
+    const r = rep % peaks.length;
+    const e = rad(3 + (peaks[r] - 3) * f + noise(t, 11) * 0.3);
+    const toe = { x: 700, y: 640 };
+    const heel = add(toe, { x: -60 * Math.cos(e), y: -60 * Math.sin(e) });
+    const ankle = add(heel, { x: 12, y: -18 });
+    const knee = add(ankle, { x: r === 3 ? 40 * f : 0, y: -150 }); // rep 4: knees bend
+    const hip = add(ankle, { x: 0, y: -300 });
+    const shoulder = add(hip, { x: 0, y: -180 });
+    const elbow = add(shoulder, { x: 60, y: 80 });
+    return {
+      kind: 'standing', toe, heel, ankle, knee, hip, shoulder, head: add(shoulder, { x: 0, y: -50 }),
+      elbow, wrist: add(elbow, { x: 85, y: 10 }),
+      farHip: add(hip, { x: -8, y: 3 }), farKnee: add(knee, { x: -10, y: 2 }), farAnkle: add(ankle, { x: -10, y: 0 }),
+    };
+  }
+
+  #balance(t) {
+    const { rep, f } = cycle(t, { rest1: 1.0, rise: 1.2, hold: 5.8, lower: 1.0, rest2: 0.8 });
+    const peaks = [80, 78, 27, 80, 76]; // how far the foot lifts, in pixels
+    const r = rep % peaks.length;
+    const dy = peaks[r] * f + Math.abs(noise(t, 12)) * 0.3;
+    const lean = r === 3 ? 60 * f : 0; // rep 4: sways over
+    const hip = { x: 600, y: 340 }, farHip = { x: 680, y: 340 };
+    const shoulder = { x: 575 + lean, y: 140 }, farShoulder = { x: 705 + lean, y: 140 };
+    const ankle = { x: 600, y: 660 - dy };
+    return {
+      kind: 'front', hip, farHip, shoulder, farShoulder, head: { x: 640 + lean * 1.2, y: 78 },
+      knee: { x: 600, y: 500 - dy * 0.15 }, ankle,
+      toe: add(ankle, { x: -4, y: 20 }), heel: add(ankle, { x: 0, y: 6 }),
+      farKnee: add(farHip, { x: 0, y: 160 }), farAnkle: add(farHip, { x: 0, y: 320 }),
+      elbow: add(shoulder, { x: -40, y: 90 }), wrist: add(shoulder, { x: -60, y: 170 }),
+      farElbow: add(farShoulder, { x: 70, y: 85 }), farWrist: add(farShoulder, { x: 150, y: 95 }),
       farVis: [0.95, 0.95, 0.95],
     };
   }

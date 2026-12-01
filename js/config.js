@@ -23,6 +23,12 @@ export const DEFAULT_PROTOCOL = {
     heelSlide:     { enabled: false, reps: 3, target: 100, easierTarget: 120, holdSec: 1, easierHoldSec: 1 },
     slr:           { enabled: false, reps: 3, target: 35, easierTarget: 25, holdSec: 1.5, easierHoldSec: 1 },
     hipAbduction:  { enabled: false, reps: 3, target: 25, easierTarget: 18, holdSec: 1, easierHoldSec: 1 },
+    shoulderFlexion:   { enabled: false, reps: 3, target: 150, easierTarget: 120, holdSec: 1, easierHoldSec: 1 },
+    shoulderAbduction: { enabled: false, reps: 3, target: 120, easierTarget: 90, holdSec: 1, easierHoldSec: 1 },
+    elbowFlexion:      { enabled: false, reps: 3, target: 60, easierTarget: 80, holdSec: 1, easierHoldSec: 1 },
+    bridge:            { enabled: false, reps: 3, target: 170, easierTarget: 162, holdSec: 2, easierHoldSec: 1 },
+    calfRaise:         { enabled: false, reps: 3, target: 22, easierTarget: 15, holdSec: 1, easierHoldSec: 1 },
+    balance:           { enabled: false, reps: 3, target: 15, easierTarget: 10, holdSec: 5, easierHoldSec: 3 },
   },
 };
 

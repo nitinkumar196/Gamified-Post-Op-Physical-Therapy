@@ -39,6 +39,36 @@ export const SAFETY = {
     'The floor is clear of rugs, cables and clutter',
     'There is space to move my leg out to the side',
   ],
+  shoulderFlexion: [
+    'There is nothing above or in front of me that my arm could hit',
+    'I am standing or sitting steadily',
+    'I will only lift as far as is comfortable, without sharp pain',
+  ],
+  shoulderAbduction: [
+    'There is space beside me to lift my arm out to the side',
+    'I am standing or sitting steadily',
+    'I will only lift as far as is comfortable, without sharp pain',
+  ],
+  elbowFlexion: [
+    'I am standing or sitting steadily',
+    'Nothing is in the way of my hand',
+    'I will move slowly and stop if it hurts sharply',
+  ],
+  bridge: [
+    'I am lying on a firm bed or mat, not near the edge',
+    'My feet are flat and close to my hips',
+    'I will breathe normally and not hold my breath',
+  ],
+  calfRaise: [
+    'I am holding a steady counter or chair back',
+    'The floor is clear of rugs, cables and clutter',
+    'I am wearing grippy shoes or bare feet, not socks',
+  ],
+  balance: [
+    'A counter or chair back is right next to me to grab',
+    'The floor is clear of rugs, cables and clutter',
+    'Someone is nearby, or I can sit down straight away if I wobble',
+  ],
 };
 
 export const HOLD_STILL_MS = 1500;
@@ -55,6 +85,7 @@ const seen = (p) => p && p.v >= TRACKING.minVisibility;
  */
 export function positionCheck(id, j, w, h) {
   const posture = EXERCISES[id]?.posture ?? 'standing';
+  if (posture === 'upper' || posture === 'upperFront') return armCheck(id, j, w, h);
   if (!['hip', 'knee', 'ankle'].every((k) => seen(j[k]))) {
     return { ok: false, msg: 'Make sure your hip, knee and ankle are in view', foot: null, from: null };
   }
@@ -119,6 +150,25 @@ export function positionCheck(id, j, w, h) {
     const msg = facing === 0 ? 'Move towards the middle of the picture'
       : `Take a small step ${screenDir === facing ? 'forward' : 'back'}`;
     return { ok: false, msg, foot: { x: target, y: j.ankle.y }, from: here };
+  }
+  return { ok: true, msg: 'Perfect, stay there', foot: here, from: null };
+}
+
+/** Arm exercises: shoulder, elbow and hip in view, and room above for a raised arm. */
+function armCheck(id, j, w, h) {
+  if (!['shoulder', 'elbow', 'hip'].every((k) => seen(j[k]))) {
+    return { ok: false, msg: 'Make sure your shoulder, elbow and hip are in view', foot: null, from: null };
+  }
+  const torso = len(sub(j.shoulder, j.hip));
+  const arm = len(sub(j.shoulder, j.elbow)) * 2;
+  const here = seen(j.ankle) ? { x: j.ankle.x, y: j.ankle.y } : null;
+  if (torso < 0.18 * Math.min(w, h)) return { ok: false, msg: 'Come a little closer to the camera', foot: here, from: null };
+  if (j.shoulder.x < 0.2 * w || j.shoulder.x > 0.8 * w) {
+    const foot = here ? { x: Math.min(0.75 * w, Math.max(0.25 * w, here.x)), y: here.y } : null;
+    return { ok: false, msg: 'Move towards the middle of the picture', foot, from: here };
+  }
+  if (id !== 'elbowFlexion' && j.shoulder.y - arm < 0.02 * h) {
+    return { ok: false, msg: 'Move a little further from the camera so your raised arm stays in view', foot: here, from: null };
   }
   return { ok: true, msg: 'Perfect, stay there', foot: here, from: null };
 }

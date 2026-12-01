@@ -2,7 +2,7 @@
 // game layer (XP, levels, streak, avatar, family summary).
 import { APP_NAME, XP, TRACKING } from './config.js';
 import { LandmarkSmoother } from './filters.js';
-import { EXERCISES, jointsFor, pickSide, prescription } from './exercises.js';
+import { EXERCISES, jointsFor, pickSide, prescription, byPart } from './exercises.js';
 import { RepCounter } from './repCounter.js';
 import { Smoother } from './geometry.js';
 import { initPose, detectPose, toPixels } from './pose.js';
@@ -123,8 +123,11 @@ function renderHome() {
       <span><b>${tr(def.name)}</b><br><span class="muted">${tr('{n} reps', { n: rx.reps })} · ${def.goal(rx.target)} · ${tr('hold {s}s', { s: rx.holdMs / 1000 })}</span></span></li>`;
   }).join('') || `<li class="muted">${tr('No exercises prescribed. Ask your physiotherapist.')}</li>`;
   $('btn-start').disabled = !enabledPlan().length;
-  $('practice-list').innerHTML = Object.values(EXERCISES).map((def) =>
-    `<button type="button" class="btn ghost small" data-practice="${def.id}">${def.icon} ${tr(def.short)}</button>`).join('');
+  $('practice-list').innerHTML = byPart().map(({ part, list }) => `<div class="practice-group">
+      <div class="practice-part">${tr(part)}</div>
+      <div class="practice-buttons">${list.map((def) =>
+        `<button type="button" class="btn ghost small" data-practice="${def.id}">${def.icon} ${tr(def.short)}</button>`).join('')}</div>
+    </div>`).join('');
   for (const b of document.querySelectorAll('[data-practice]')) b.onclick = () => startSession([b.dataset.practice]);
   updateVoiceButton();
   updateAccountButton();
@@ -502,6 +505,7 @@ function processFrame(rawLandmarks, w, h, now) {
     near,
     idle: st === 'rest',
     metric: m,
+    unit: def.unit ?? '°',
     target: ex.rx.target,
     hold: ex.counter.holdProgress(now),
   });

@@ -2,7 +2,7 @@
 
 A browser prototype of the app described in [PLAN.md](PLAN.md). It uses the camera to track the patient's pose on-device (MediaPipe), draws a green **ghost limb** showing the correct position, turns the limb red or green, counts reps with a hold timer, coaches by voice, and adds a game layer (a recovery garden that grows with each session, XP and levels, streak, family WhatsApp summary). A clinician page sets the targets and shows progress.
 
-**Exercises:** Seated Knee Extension, Mini Squat, Sit to Stand, Heel Slides, Straight Leg Raise and Standing Hip Abduction. The first two are prescribed by default. The clinician page switches the others on, and any of them can be tried from "Practise a single exercise" on the home screen.
+**Exercises (12, grouped by body part):** Knee: Seated Knee Extension, Mini Squat, Sit to Stand, Heel Slides, Straight Leg Raise. Hip: Standing Hip Abduction, Bridges. Shoulder: Arm Raise Forward, Arm Raise Sideways. Elbow: Elbow Bends. Ankle & balance: Calf Raises, Single-Leg Balance (a timed hold). Knee Extension and Mini Squat are prescribed by default. The clinician page switches the others on, and any of them can be tried from "Practise a single exercise" on the home screen.
 
 **Live demo:** https://nitinkumar196.github.io/Gamified-Post-Op-Physical-Therapy/ (works on phones; the clinician page is at `/dashboard.html`)
 

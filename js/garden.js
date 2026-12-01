@@ -18,6 +18,9 @@ const PLANT_FOR = {
   kneeExtension: 'sunflower', heelSlide: 'sunflower',
   miniSquat: 'tulip', sitToStand: 'tulip',
   slr: 'daisy', hipAbduction: 'daisy',
+  bridge: 'sunflower', calfRaise: 'tulip',
+  shoulderFlexion: 'tulip', shoulderAbduction: 'tulip',
+  elbowFlexion: 'daisy', balance: 'daisy',
 };
 const SLOTS = [
   // front row (filled first), then back row

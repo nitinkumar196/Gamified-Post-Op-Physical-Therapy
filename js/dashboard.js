@@ -2,7 +2,7 @@
 // session log and the protocol editor.
 // Two sources: "this device" (the local demo data) or, once a clinician signs
 // in, any patient who has linked to them with the clinic code (from Supabase).
-import { EXERCISES } from './exercises.js';
+import { EXERCISES, byPart } from './exercises.js';
 import * as store from './store.js';
 import * as cloud from './cloud.js';
 
@@ -30,6 +30,8 @@ const fmtDate = (iso) => new Date(iso).toLocaleDateString('en-IN', { weekday: 's
 const FAULT_NAMES = {
   thighLift: 'thigh lifted', lean: 'leaning', chestUp: 'chest dropped', standTall: 'not standing tall',
   heelUp: 'heel lifted', kneeBent: 'knee bent', trunkLean: 'leaning sideways',
+  elbowBent: 'elbow bent', leanBack: 'leaning back', elbowDrift: 'elbow drifted forward',
+  feetFar: 'feet too far', kneesBent: 'knees bent', sway: 'swaying',
 };
 
 function render() {
@@ -186,7 +188,8 @@ const FIELDS = [
 
 function renderProtocol(p) {
   const form = $('d-protocol');
-  const exHtml = Object.entries(EXERCISES).map(([id, def]) => {
+  const exHtml = byPart().map(({ part, list }) => `<h3 class="part-head">${part}</h3>` + list.map((def) => {
+    const id = def.id;
     const rx = p.exercises[id];
     const extra = rx.safetyLimit != null ? [['safetyLimit', 'Safety limit (°)', 60, 140, 1]] : [];
     return `<fieldset>
@@ -200,7 +203,7 @@ function renderProtocol(p) {
       </div>
       <p class="muted small">${def.view}. ${def.help}</p>
     </fieldset>`;
-  }).join('');
+  }).join('')).join('');
   form.innerHTML = `
     <fieldset>
       <legend>General</legend>

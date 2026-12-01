@@ -119,9 +119,9 @@ function drawWorking(ctx, segments, color, joint, s) {
   }
 }
 
-function drawBadge(ctx, at, metric, target, good, s, w, h) {
-  const text = `${Math.round(metric)}°`;
-  const sub = tr('target {t}°', { t: target });
+function drawBadge(ctx, at, metric, target, good, s, w, h, unit = '°') {
+  const text = `${Math.round(metric)}${unit}`;
+  const sub = tr(unit === '%' ? 'target {t}%' : 'target {t}°', { t: target });
   ctx.save();
   ctx.font = `700 ${30 * s}px system-ui, sans-serif`;
   const tw = Math.max(ctx.measureText(text).width, (ctx.font = `500 ${15 * s}px system-ui, sans-serif`, ctx.measureText(sub).width));
@@ -169,7 +169,7 @@ export function drawOverlay(ctx, o) {
   const tone = o.good ? COLORS.good : o.near ? COLORS.near : o.idle ? COLORS.idle : COLORS.bad;
   drawWorking(ctx, o.working, tone, o.joint, s);
   if (o.ghost) drawHoldRing(ctx, o.ghost.dot, o.hold, s);
-  if (o.joint && Number.isFinite(o.metric)) drawBadge(ctx, o.joint, o.metric, o.target, o.good, s, o.w, o.h);
+  if (o.joint && Number.isFinite(o.metric)) drawBadge(ctx, o.joint, o.metric, o.target, o.good, s, o.w, o.h, o.unit);
 }
 
 /**
