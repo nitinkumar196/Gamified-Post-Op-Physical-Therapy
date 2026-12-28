@@ -63,6 +63,10 @@ export const DEPTH = {
   from: 20,   // up to this many degrees off the ideal view, use the picture alone
   full: 45,   // from here on, use the 3D angle alone
   warn: 60,   // beyond this, ask the patient to turn
+  // Limits on the estimated depth of a freely moving arm, see ArmDepth in depth.js.
+  spare: 1.03,      // tracking noise allowed when judging a segment's full length
+  proportion: 0.85, // upper arm and forearm are at least this similar in length
+  forget: 0.005,    // share of the remembered length lost per second, in case the patient steps back
 };
 
 // Movement smoothness (log dimensionless jerk).

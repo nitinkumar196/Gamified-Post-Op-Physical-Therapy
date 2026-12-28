@@ -51,3 +51,40 @@ export function blendAngle(flat, deep, turn) {
   const w = Number.isFinite(deep) ? depthWeight(turn) : 0;
   return { value: w ? (1 - w) * flat + w * deep : flat, w };
 }
+
+/**
+ * Angle at the middle joint of an arm, using depth only as far as the picture
+ * allows it. How far the body is turned says little about an arm, which can
+ * point anywhere: with the arm held out sideways to the camera the picture is
+ * exact, even though the patient isn't side-on. The picture itself tells the
+ * two apart, because a segment pointing towards the camera looks shorter:
+ *
+ *   possible depth = sqrt(full length² − length seen²)
+ *
+ * The full length is the longest the segment has looked lately.
+ */
+export class ArmDepth {
+  constructor() { this.reset(); }
+  reset() { this.full = null; this.t = null; }
+
+  /** flat: three joints {x, y} in pixels; world: the same joints in metres. */
+  angle(flat, world, t) {
+    const seg = (p, i) => ({ x: p[i + 1].x - p[i].x, y: p[i + 1].y - p[i].y });
+    const seen = [0, 1].map((i) => { const s = seg(flat, i); return Math.hypot(s.x, s.y); });
+    const keep = this.t == null ? 1 : Math.max(0, 1 - DEPTH.forget * (t - this.t) / 1000);
+    this.full = seen.map((l, i) => Math.max(l, (this.full?.[i] ?? 0) * keep));
+    this.t = t;
+
+    const p = [{ x: 0, y: 0, z: 0 }];
+    for (const i of [0, 1]) {
+      const full = DEPTH.spare * Math.max(this.full[i], DEPTH.proportion * this.full[1 - i]);
+      const possible = Math.sqrt(Math.max(0, full * full - seen[i] * seen[i]));
+      const w = seg(world, i), across = Math.hypot(w.x, w.y);
+      const dz = world[i + 1].z - world[i].z;
+      const claimed = across > 0 ? Math.abs(dz) * seen[i] / across : Infinity; // metres → pixels
+      const s = seg(flat, i);
+      p.push({ x: p[i].x + s.x, y: p[i].y + s.y, z: p[i].z + Math.sign(dz) * Math.min(claimed, possible) });
+    }
+    return angle3D(...p);
+  }
+}

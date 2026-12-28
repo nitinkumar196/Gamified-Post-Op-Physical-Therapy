@@ -2,7 +2,7 @@
 // game layer (XP, levels, streak, avatar, family summary).
 import { APP_NAME, XP, TRACKING, DEPTH } from './config.js';
 import { LandmarkSmoother } from './filters.js';
-import { angle3D, bodyTurn, blendAngle, depthWeight } from './depth.js';
+import { angle3D, ArmDepth, bodyTurn, blendAngle, depthWeight } from './depth.js';
 import { MotionLog, smoothnessScore } from './motion.js';
 import { jointLoads } from './load.js';
 import { EXERCISES, jointsFor, pickSide, prescription, byPart } from './exercises.js';
@@ -348,6 +348,7 @@ function beginExercise() {
     smoother: new Smoother(120),
     turn: new Smoother(500),      // how far the patient is turned from the ideal view
     turnedSince: null,
+    armDepth: new ArmDepth(),     // for arms, which don't follow the body's direction
     ghostShift: new Smoother(300), // keeps the flat ghost limb in step with the 3D angle
     log: new MotionLog({ direction: def.direction, scored: def.smoothness !== false }),
     lastLift: null,
@@ -490,7 +491,7 @@ function processFrame(raw, w, h, now) {
   const pts = toPixels(landmarks, w, h, S.source.mirror);
   if (ex.fixedSide == null && ex.counter.state === 'rest') {
     const side = def.pickSide ? def.pickSide(jointsFor(pts, 0), jointsFor(pts, 1), ex.side) : pickSide(pts, ex.side);
-    if (side !== ex.side) { ex.side = side; ex.smoother.reset(); }
+    if (side !== ex.side) { ex.side = side; ex.smoother.reset(); ex.armDepth.reset(); }
   }
   const j = jointsFor(pts, ex.side);
   const showSkeleton = S.source.kind !== 'sim';
@@ -515,7 +516,8 @@ function processFrame(raw, w, h, now) {
   let value = flat, weight = 0, deep = null;
   if (def.angle && world) {
     const w3 = jointsFor(world, ex.side);
-    deep = angle3D(...def.angle.map((k) => w3[k]));
+    const at = (joints) => def.angle.map((k) => joints[k]);
+    deep = def.freeArm ? ex.armDepth.angle(at(j), at(w3), now) : angle3D(...at(w3));
     ({ value, w: weight } = blendAngle(flat, deep, turn));
   }
   const m = ex.smoother.next(value, now);
@@ -538,9 +540,9 @@ function processFrame(raw, w, h, now) {
   // less bent than it is. Shift it so the limb meets it exactly at the real target.
   const shift = def.angle ? ex.ghostShift.next(flat - value, now) : 0;
   const ghost = def.ghost(j, def.angle ? Math.max(5, Math.min(180, ex.rx.target + shift)) : ex.rx.target);
-  const loads = S.loadView ? currentLoads(ex, pts, world, st !== 'rest', turn) : null;
+  const loads = S.loadView ? currentLoads(ex, pts, world, st !== 'rest', def.freeArm?.(j) ? 0 : depthWeight(turn)) : null;
   updateLoadLegend(loads, now);
-  showTurn(ex, turn, weight, st, now);
+  showTurn(ex, turn, weight, st, now, def.freeArm?.(j));
   if (S.tech) showTech({ turn, weight, flat, deep, value, ex });
   drawOverlay(ctx, {
     pts, w, h, showSkeleton,
@@ -569,12 +571,12 @@ const weightKg = () => {
 };
 const JOINT_NAMES = { hip: 'Hip', knee: 'Knee', ankle: 'Ankle', shoulder: 'Shoulder', elbow: 'Elbow' };
 
-function currentLoads(ex, pts, world, moving, turn) {
+function currentLoads(ex, pts, world, moving, depth) {
   const { load } = ex.def;
   const standing = !['arm', 'leg', 'shank'].includes(load);
   // Standing loads need the trunk's position; don't guess it from hidden shoulders.
   if (standing && [11, 12, 23, 24].some((i) => pts[i].v < TRACKING.minVisibility)) return null;
-  return jointLoads(load, { world, side: ex.side, kg: S.kg ?? 70, depth: depthWeight(turn), front: isFrontView(ex.def), moving });
+  return jointLoads(load, { world, side: ex.side, kg: S.kg ?? 70, depth, front: isFrontView(ex.def), moving });
 }
 
 let legendAt = 0;
@@ -599,12 +601,13 @@ $('btn-load').onclick = toggleLoadView;
 
 // ───────────────────────── 3D angle: note, turn prompt, technical details ─────────────────────────
 
-function showTurn(ex, turn, weight, st, now) {
+function showTurn(ex, turn, weight, st, now, armOut) {
   const chip = $('hud-3d');
   chip.hidden = !(weight > 0.05);
   if (!chip.hidden) chip.textContent = tr('3D angle · turned {n}°', { n: Math.round(turn / 5) * 5 });
   // Too far round for even the 3D angle to be trusted. Only say so between reps, and only if it lasts.
-  if (!(turn > DEPTH.warn)) { ex.turnedSince = null; return; }
+  // An arm held out to the side is seen well from the front, so turning wouldn't help.
+  if (!(turn > DEPTH.warn) || armOut) { ex.turnedSince = null; return; }
   ex.turnedSince ??= now;
   if (st === 'rest' && now - ex.turnedSince > 1500) {
     coach.say(isFrontView(ex.def) ? 'Turn to face the camera' : 'Turn side-on to the camera', { key: 'turn', gap: 9000 });

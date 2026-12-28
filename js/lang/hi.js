@@ -49,8 +49,8 @@ export const HI = {
   '🧍 Demo mode (simulated patient)': '🧍 डेमो मोड (नकली मरीज़)',
   '🎞️ Use a video file': '🎞️ वीडियो फ़ाइल चुनें',
   'I’m ready': 'मैं तैयार हूँ',
-  '📐 Your whole body doesn’t need to fit. Keep the exercising leg (hip, knee and ankle) in view, side-on to the camera. It locks on fastest if you start with more of your body in view.':
-    '📐 पूरा शरीर दिखना ज़रूरी नहीं है। व्यायाम वाला पैर (कूल्हा, घुटना और टखना) कैमरे के सामने बगल से दिखना चाहिए। शुरुआत में शरीर ज़्यादा दिखे तो ऐप जल्दी पहचान लेता है।',
+  '📐 Your whole body doesn’t need to fit. Keep the part you are exercising in view, from the side or front as the steps say. It locks on fastest if you start with more of your body in view.':
+    '📐 पूरा शरीर दिखना ज़रूरी नहीं है। शरीर के जिस हिस्से का व्यायाम है वह दिखना चाहिए, बगल से या सामने से, जैसा ऊपर बताया गया है। शुरुआत में शरीर ज़्यादा दिखे तो ऐप जल्दी पहचान लेता है।',
   '💡 Can’t fit in the picture? During the exercise, tap 🔄 Camera to try the back or wide-angle camera, which sees much more of the room.':
     '💡 तस्वीर में नहीं आ रहे? व्यायाम के दौरान 🔄 कैमरा दबाकर पीछे वाला या वाइड कैमरा आज़माएँ, वह कमरे का ज़्यादा हिस्सा दिखाता है।',
   'Back to home': 'होम पर वापस',

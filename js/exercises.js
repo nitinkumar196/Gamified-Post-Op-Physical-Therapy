@@ -439,6 +439,8 @@ export const EXERCISES = {
     required: ['shoulder', 'elbow', 'wrist'],
     pickSide: (j0, j1, current) => pickArm(j0, j1, current, 'visible'),
     angle: ['shoulder', 'elbow', 'wrist'], // also measured in 3D when the patient is turned
+    // The arm needn't follow the body's direction. True when the upper arm is away from the side.
+    freeArm: (j) => ok(j.hip) && angleAt(j.hip, j.shoulder, j.elbow) > 35,
     metric: (j) => angleAt(j.shoulder, j.elbow, j.wrist),
     working: (j) => [[j.shoulder, j.elbow], [j.elbow, j.wrist]],
     joint: (j) => j.elbow,
@@ -449,7 +451,7 @@ export const EXERCISES = {
     arc: (j, ghost) => ({ center: j.elbow, from: j.wrist, to: ghost.dot }),
     checks: (j) => {
       const f = [];
-      if (ok(j.hip) && angleAt(j.hip, j.shoulder, j.elbow) > 35) f.push({ key: 'elbowDrift', msg: 'Keep your elbow by your side' });
+      if (EXERCISES.elbowFlexion.freeArm(j)) f.push({ key: 'elbowDrift', msg: 'Keep your elbow by your side' });
       return f;
     },
     cues: {

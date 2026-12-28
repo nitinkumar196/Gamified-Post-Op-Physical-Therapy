@@ -49,8 +49,8 @@ export const KN = {
   '🧍 Demo mode (simulated patient)': '🧍 ಡೆಮೊ ಮೋಡ್ (ಅನುಕರಣೆ ರೋಗಿ)',
   '🎞️ Use a video file': '🎞️ ವೀಡಿಯೊ ಫೈಲ್ ಬಳಸಿ',
   'I’m ready': 'ನಾನು ಸಿದ್ಧ',
-  '📐 Your whole body doesn’t need to fit. Keep the exercising leg (hip, knee and ankle) in view, side-on to the camera. It locks on fastest if you start with more of your body in view.':
-    '📐 ಇಡೀ ದೇಹ ಕಾಣಬೇಕಾಗಿಲ್ಲ. ವ್ಯಾಯಾಮ ಮಾಡುವ ಕಾಲು (ಸೊಂಟ, ಮೊಣಕಾಲು ಮತ್ತು ಪಾದದ ಕೀಲು) ಕ್ಯಾಮೆರಾಗೆ ಪಕ್ಕದಿಂದ ಕಾಣುವಂತಿರಲಿ. ಆರಂಭದಲ್ಲಿ ದೇಹ ಹೆಚ್ಚು ಕಂಡರೆ ಆ್ಯಪ್ ಬೇಗ ಗುರುತಿಸುತ್ತದೆ.',
+  '📐 Your whole body doesn’t need to fit. Keep the part you are exercising in view, from the side or front as the steps say. It locks on fastest if you start with more of your body in view.':
+    '📐 ಇಡೀ ದೇಹ ಕಾಣಬೇಕಾಗಿಲ್ಲ. ವ್ಯಾಯಾಮ ಮಾಡುವ ದೇಹದ ಭಾಗ ಕಾಣುವಂತಿರಲಿ, ಮೇಲೆ ಹೇಳಿದಂತೆ ಪಕ್ಕದಿಂದ ಅಥವಾ ಎದುರಿನಿಂದ. ಆರಂಭದಲ್ಲಿ ದೇಹ ಹೆಚ್ಚು ಕಂಡರೆ ಆ್ಯಪ್ ಬೇಗ ಗುರುತಿಸುತ್ತದೆ.',
   '💡 Can’t fit in the picture? During the exercise, tap 🔄 Camera to try the back or wide-angle camera, which sees much more of the room.':
     '💡 ಚಿತ್ರದಲ್ಲಿ ಬರುತ್ತಿಲ್ಲವೇ? ವ್ಯಾಯಾಮದ ಸಮಯದಲ್ಲಿ 🔄 ಕ್ಯಾಮೆರಾ ಒತ್ತಿ ಹಿಂದಿನ ಅಥವಾ ವೈಡ್ ಕ್ಯಾಮೆರಾ ಪ್ರಯತ್ನಿಸಿ, ಅದು ಕೋಣೆಯನ್ನು ಹೆಚ್ಚು ತೋರಿಸುತ್ತದೆ.',
   'Back to home': 'ಮುಖಪುಟಕ್ಕೆ ಹಿಂತಿರುಗಿ',
