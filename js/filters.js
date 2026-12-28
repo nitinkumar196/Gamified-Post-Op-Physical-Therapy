@@ -31,14 +31,16 @@ export class LandmarkSmoother {
   /**
    * @param trust  below this visibility a joint keeps its last good position
    * @param holdMs how long to keep showing the last pose after the person is lost
+   * @param depth  One Euro settings for z; leave out if depth isn't used
    */
-  constructor({ trust = 0.3, holdMs = 700 } = {}) {
+  constructor({ trust = 0.3, holdMs = 700, depth = null } = {}) {
     this.trust = trust;
     this.holdMs = holdMs;
+    this.depth = depth;
     this.reset();
   }
 
-  reset() { this.fx = []; this.fy = []; this.vis = []; this.last = null; this.lastSeen = -Infinity; }
+  reset() { this.fx = []; this.fy = []; this.fz = []; this.vis = []; this.last = null; this.lastSeen = -Infinity; }
 
   /** landmarks: normalised MediaPipe landmarks or null; t in ms. Returns smoothed landmarks or null. */
   update(landmarks, t) {
@@ -54,9 +56,11 @@ export class LandmarkSmoother {
       this.vis[i] = this.vis[i] == null ? v : this.vis[i] + 0.35 * (v - this.vis[i]);
       const prev = this.last?.[i];
       if (prev && v < this.trust) {
-        return { x: prev.x, y: prev.y, z: p.z, visibility: this.vis[i] };
+        return { x: prev.x, y: prev.y, z: this.depth ? prev.z : p.z, visibility: this.vis[i] };
       }
-      return { x: this.fx[i].filter(p.x, ts), y: this.fy[i].filter(p.y, ts), z: p.z, visibility: this.vis[i] };
+      if (this.depth) this.fz[i] ??= new OneEuro(this.depth);
+      const z = this.depth ? this.fz[i].filter(p.z, ts) : p.z;
+      return { x: this.fx[i].filter(p.x, ts), y: this.fy[i].filter(p.y, ts), z, visibility: this.vis[i] };
     });
     this.last = out;
     this.lastSeen = t;

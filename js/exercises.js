@@ -1,5 +1,8 @@
 // Exercise definitions. Each exercise is data plus a few small functions:
 // - metric(j): the angle that defines the movement
+// - load: how the body is supported, for the joint load view (left out where the
+//   bed takes an unknown share of the weight)
+// - angle: the three joints of that angle, for exercises that can be measured in 3D
 // - checks(j): form rules that return faults with a spoken cue
 // - ghost(j, target): where the correct limb should be, anchored to the patient's own body
 // Numbers (targets, reps, holds, limits) come from the clinician protocol.
@@ -41,6 +44,7 @@ const ok = (p) => p && p.v >= TRACKING.minVisibility;
 export const EXERCISES = {
   kneeExtension: {
     id: 'kneeExtension',
+    load: 'shank',
     part: 'Knee',
     name: 'Seated Knee Extension',
     short: 'Knee Extension',
@@ -56,6 +60,7 @@ export const EXERCISES = {
     direction: 'up',
     restAt: 110,
     required: ['hip', 'knee', 'ankle'],
+    angle: ['hip', 'knee', 'ankle'], // also measured in 3D when the patient is turned
     metric: (j) => angleAt(j.hip, j.knee, j.ankle),
     working: (j) => [[j.hip, j.knee], [j.knee, j.ankle], ok(j.toe) ? [j.ankle, j.toe] : null].filter(Boolean),
     joint: (j) => j.knee,
@@ -83,6 +88,7 @@ export const EXERCISES = {
 
   miniSquat: {
     id: 'miniSquat',
+    load: 'stance',
     part: 'Knee',
     name: 'Mini Squat',
     short: 'Mini Squat',
@@ -98,6 +104,7 @@ export const EXERCISES = {
     direction: 'down',
     restAt: 162,
     required: ['hip', 'knee', 'ankle'], // shoulder is optional: only used for the chest-up check
+    angle: ['hip', 'knee', 'ankle'], // also measured in 3D when the patient is turned
     metric: (j) => angleAt(j.hip, j.knee, j.ankle),
     working: (j) => [ok(j.shoulder) ? [j.shoulder, j.hip] : null, [j.hip, j.knee], [j.knee, j.ankle]].filter(Boolean),
     joint: (j) => j.knee,
@@ -125,6 +132,7 @@ export const EXERCISES = {
 
   sitToStand: {
     id: 'sitToStand',
+    load: 'chair',
     part: 'Knee',
     name: 'Sit to Stand',
     short: 'Sit to Stand',
@@ -140,6 +148,7 @@ export const EXERCISES = {
     direction: 'up',
     restAt: 115,
     required: ['hip', 'knee', 'ankle'],
+    angle: ['hip', 'knee', 'ankle'], // also measured in 3D when the patient is turned
     metric: (j) => angleAt(j.hip, j.knee, j.ankle),
     working: (j) => [ok(j.shoulder) ? [j.shoulder, j.hip] : null, [j.hip, j.knee], [j.knee, j.ankle]].filter(Boolean),
     joint: (j) => j.knee,
@@ -183,6 +192,7 @@ export const EXERCISES = {
     direction: 'down',
     restAt: 160,
     required: ['hip', 'knee', 'ankle'],
+    angle: ['hip', 'knee', 'ankle'], // also measured in 3D when the patient is turned
     metric: (j) => angleAt(j.hip, j.knee, j.ankle),
     working: (j) => [[j.hip, j.knee], [j.knee, j.ankle], ok(j.toe) ? [j.ankle, j.toe] : null].filter(Boolean),
     joint: (j) => j.knee,
@@ -210,6 +220,7 @@ export const EXERCISES = {
 
   slr: {
     id: 'slr',
+    load: 'leg',
     part: 'Knee',
     name: 'Straight Leg Raise',
     short: 'Leg Raise',
@@ -256,6 +267,7 @@ export const EXERCISES = {
 
   hipAbduction: {
     id: 'hipAbduction',
+    load: 'oneLeg',
     part: 'Hip',
     name: 'Standing Hip Abduction',
     short: 'Hip Abduction',
@@ -314,6 +326,7 @@ export const EXERCISES = {
   // ───────── Shoulder ─────────
   shoulderFlexion: {
     id: 'shoulderFlexion',
+    load: 'arm',
     part: 'Shoulder',
     name: 'Shoulder Flexion',
     short: 'Arm Raise Forward',
@@ -330,6 +343,7 @@ export const EXERCISES = {
     restAt: 35,
     required: ['shoulder', 'elbow', 'hip'],
     pickSide: (j0, j1, current) => pickArm(j0, j1, current, 'visible'),
+    angle: ['hip', 'shoulder', 'elbow'], // also measured in 3D when the patient is turned
     metric: (j) => angleAt(j.hip, j.shoulder, j.elbow),
     working: (j) => [[j.shoulder, j.elbow], ok(j.wrist) ? [j.elbow, j.wrist] : null].filter(Boolean),
     joint: (j) => j.shoulder,
@@ -358,6 +372,7 @@ export const EXERCISES = {
 
   shoulderAbduction: {
     id: 'shoulderAbduction',
+    load: 'arm',
     part: 'Shoulder',
     name: 'Shoulder Abduction',
     short: 'Arm Raise Sideways',
@@ -374,6 +389,7 @@ export const EXERCISES = {
     restAt: 35,
     required: ['shoulder', 'elbow', 'hip'],
     pickSide: (j0, j1, current) => pickArm(j0, j1, current, 'moving'),
+    angle: ['hip', 'shoulder', 'elbow'], // also measured in 3D when the patient is turned
     metric: (j) => angleAt(j.hip, j.shoulder, j.elbow),
     working: (j) => [[j.shoulder, j.elbow], ok(j.wrist) ? [j.elbow, j.wrist] : null].filter(Boolean),
     joint: (j) => j.shoulder,
@@ -405,6 +421,7 @@ export const EXERCISES = {
   // ───────── Elbow ─────────
   elbowFlexion: {
     id: 'elbowFlexion',
+    load: 'arm',
     part: 'Elbow',
     name: 'Elbow Bend and Straighten',
     short: 'Elbow Bends',
@@ -421,6 +438,7 @@ export const EXERCISES = {
     restAt: 150,
     required: ['shoulder', 'elbow', 'wrist'],
     pickSide: (j0, j1, current) => pickArm(j0, j1, current, 'visible'),
+    angle: ['shoulder', 'elbow', 'wrist'], // also measured in 3D when the patient is turned
     metric: (j) => angleAt(j.shoulder, j.elbow, j.wrist),
     working: (j) => [[j.shoulder, j.elbow], [j.elbow, j.wrist]],
     joint: (j) => j.elbow,
@@ -465,6 +483,7 @@ export const EXERCISES = {
     restAt: 145,
     required: ['shoulder', 'hip', 'knee'],
     // Straightness of the shoulder–hip–knee line (180° = a straight bridge).
+    angle: ['shoulder', 'hip', 'knee'], // also measured in 3D when the patient is turned
     metric: (j) => angleAt(j.shoulder, j.hip, j.knee),
     working: (j) => [[j.shoulder, j.hip], [j.hip, j.knee], ok(j.ankle) ? [j.knee, j.ankle] : null].filter(Boolean),
     joint: (j) => j.hip,
@@ -494,6 +513,7 @@ export const EXERCISES = {
   // ───────── Ankle & balance ─────────
   calfRaise: {
     id: 'calfRaise',
+    load: 'toes',
     part: 'Ankle & balance',
     name: 'Calf Raises',
     short: 'Calf Raises',
@@ -511,6 +531,7 @@ export const EXERCISES = {
     restAt: 8,
     required: ['knee', 'ankle', 'heel', 'toe'],
     // How far the heel lifts: the foot's tilt from flat, in degrees.
+    smoothness: false, // too small a movement to judge
     metric: (j) => (j.heel.y < j.toe.y ? angleFromHorizontal(j.heel, j.toe) : 0),
     working: (j) => [ok(j.hip) ? [j.hip, j.knee] : null, [j.knee, j.ankle], [j.heel, j.toe]].filter(Boolean),
     joint: (j) => j.ankle,
@@ -540,12 +561,14 @@ export const EXERCISES = {
 
   balance: {
     id: 'balance',
+    load: 'oneLeg',
     part: 'Ankle & balance',
     name: 'Single-Leg Balance',
     short: 'Balance',
     view: 'Front view · standing',
     posture: 'standingFront',
     range: [5, 40],
+    smoothness: false, // a hold, not a movement
     unit: '%',
     minAttempt: 4,
     why: 'Improves balance and steadiness, which helps prevent falls.',

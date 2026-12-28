@@ -1,13 +1,19 @@
 import { tr } from './i18n.js';
+import { loadAlong } from './load.js';
 // Draws the AR layer on top of the camera frame: faint full skeleton, the
-// working limb in red/green, the green "ghost" target limb, a motion arc,
-// an angle badge and a hold-timer ring.
+// working limb, the green "ghost" target limb, a motion arc, an angle badge,
+// a hold-timer ring and the optional joint load heatmap.
+//
+// Colour families are kept apart so features don't get mixed up:
+//   form feedback = cool (grey, blue, cyan, green; purple for a form fault)
+//   joint load    = warm (yellow, orange, red)
 
 export const COLORS = {
   good: '#2fbf71',
-  bad: '#e5484d',
-  near: '#f5a524',
-  idle: '#3b8fd9',
+  move: '#3b82f6',
+  near: '#22b8cf',
+  idle: '#94a3b8',
+  fault: '#9b5de5',
   ghost: '#2fbf71',
   arc: '#3b8fd9',
   bone: 'rgba(255,255,255,0.55)',
@@ -119,7 +125,7 @@ function drawWorking(ctx, segments, color, joint, s) {
   }
 }
 
-function drawBadge(ctx, at, metric, target, good, s, w, h, unit = '°') {
+function drawBadge(ctx, at, metric, target, tone, s, w, h, unit = '°') {
   const text = `${Math.round(metric)}${unit}`;
   const sub = tr(unit === '%' ? 'target {t}%' : 'target {t}°', { t: target });
   ctx.save();
@@ -130,10 +136,10 @@ function drawBadge(ctx, at, metric, target, good, s, w, h, unit = '°') {
   x = Math.max(8, Math.min(w - bw - 8, x));
   y = Math.max(8, Math.min(h - bh - 8, y));
   ctx.fillStyle = 'rgba(255,255,255,0.94)';
-  ctx.strokeStyle = good ? COLORS.good : COLORS.bad;
+  ctx.strokeStyle = tone;
   ctx.lineWidth = 4 * s;
   ctx.beginPath(); ctx.roundRect(x, y, bw, bh, 12 * s); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = good ? '#1b7a4a' : '#b42328';
+  ctx.fillStyle = COLORS.ink;
   ctx.font = `700 ${30 * s}px system-ui, sans-serif`;
   ctx.textBaseline = 'top';
   ctx.fillText(text, x + 14 * s, y + 6 * s);
@@ -156,9 +162,49 @@ function drawHoldRing(ctx, at, progress, s) {
   ctx.restore();
 }
 
+// Load colours: dark = little, then yellow, orange, red = full scale.
+const HEAT = [[0, 71, 85, 105], [0.25, 250, 204, 21], [0.6, 249, 115, 22], [1, 220, 38, 38]];
+export function heatColor(share, alpha = 1) {
+  const v = Math.max(0, Math.min(1, share));
+  const i = Math.max(1, HEAT.findIndex(([at]) => v <= at));
+  const [a, b] = [HEAT[i - 1], HEAT[i]];
+  const t = (v - a[0]) / (b[0] - a[0]);
+  return `rgba(${[1, 2, 3].map((k) => Math.round(a[k] + (b[k] - a[k]) * t)).join(',')},${alpha})`;
+}
+
+const BODY = [[11, 12], [11, 23], [12, 24], [23, 24], [11, 13], [13, 15], [12, 14], [14, 16], [23, 25], [25, 27], [24, 26], [26, 28]];
+
+/** Heatmap: load varies smoothly along each limb and glows at the joints. */
+function drawLoads(ctx, pts, loads, s) {
+  for (const [i, j] of BODY) if (vis(pts[i]) && vis(pts[j])) line(ctx, pts[i], pts[j], 'rgba(71,85,105,0.55)', 22 * s);
+  const STEPS = 16;
+  for (const limb of loads.limbs) {
+    const a = pts[limb.a], b = pts[limb.b];
+    if (!vis(a) || !vis(b)) continue;
+    const g = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
+    for (let k = 0; k <= STEPS; k++) g.addColorStop(k / STEPS, heatColor(loadAlong(limb, k / STEPS)));
+    line(ctx, a, b, g, 22 * s);
+  }
+  for (const j of loads.joints) {
+    const p = pts[j.at];
+    if (!vis(p)) continue;
+    const share = Math.min(1, j.share), r = (26 + 62 * share) * s;
+    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+    g.addColorStop(0, heatColor(share, 0.95));
+    g.addColorStop(0.45, heatColor(share, 0.6));
+    g.addColorStop(1, heatColor(share, 0));
+    ctx.save();
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+}
+
 /**
  * o = { pts, w, h, working: [[a,b],...], joint, ghost, arc, good, near, metric, target, hold, showSkeleton }
- * good = at target (green), near = almost there (amber), idle = resting (blue), otherwise red.
+ * fault = form fault (purple), good = at target (green), near = almost there (cyan),
+ * idle = resting (grey), otherwise moving (blue).
+ * loads = result of jointLoads(): draws the heatmap, with the form colour as its rim.
  */
 export function drawOverlay(ctx, o) {
   const s = o.w / 1280;
@@ -166,15 +212,21 @@ export function drawOverlay(ctx, o) {
   if (!o.working) return;
   drawGhost(ctx, o.ghost, s, o.good);
   if (!o.good) drawArc(ctx, o.arc, s);
-  const tone = o.good ? COLORS.good : o.near ? COLORS.near : o.idle ? COLORS.idle : COLORS.bad;
-  drawWorking(ctx, o.working, tone, o.joint, s);
+  const tone = o.fault ? COLORS.fault : o.good ? COLORS.good : o.near ? COLORS.near : o.idle ? COLORS.idle : COLORS.move;
+  if (o.loads) {
+    for (const [a, b] of o.working) line(ctx, a, b, tone, 32 * s);
+    for (const [a, b] of o.working) line(ctx, a, b, heatColor(0), 22 * s);
+    drawLoads(ctx, o.pts, o.loads, s);
+  } else {
+    drawWorking(ctx, o.working, tone, o.joint, s);
+  }
   if (o.ghost) drawHoldRing(ctx, o.ghost.dot, o.hold, s);
-  if (o.joint && Number.isFinite(o.metric)) drawBadge(ctx, o.joint, o.metric, o.target, o.good, s, o.w, o.h, o.unit);
+  if (o.joint && Number.isFinite(o.metric)) drawBadge(ctx, o.joint, o.metric, o.target, tone, s, o.w, o.h, o.unit);
 }
 
 /**
  * Set-up check: footprints where the feet should be (green when in place,
- * amber while moving there) and an arrow from the current foot position.
+ * cyan while moving there) and an arrow from the current foot position.
  */
 export function drawFootprints(ctx, { foot, from, ok, progress = 0, w }) {
   if (!foot) return;
@@ -200,7 +252,7 @@ export function drawFootprints(ctx, { foot, from, ok, progress = 0, w }) {
   ctx.beginPath(); ctx.ellipse(foot.x, gy, 70 * s, 22 * s, 0, 0, Math.PI * 2); ctx.stroke();
   ctx.setLineDash([]);
   // Two footprints, slightly apart
-  ctx.fillStyle = ok ? 'rgba(47,191,113,0.75)' : 'rgba(245,165,36,0.7)';
+  ctx.fillStyle = ok ? 'rgba(47,191,113,0.75)' : 'rgba(34,184,207,0.7)';
   ctx.strokeStyle = 'rgba(255,255,255,0.95)';
   ctx.lineWidth = 2 * s;
   footShape(foot.x - 20 * s, gy - 16 * s);

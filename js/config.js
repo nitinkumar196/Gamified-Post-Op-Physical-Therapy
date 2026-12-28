@@ -39,7 +39,7 @@ export const TRACKING = {
   reachSlack: 5,        // reaching within this many degrees of the target counts
   holdSlack: 8,         // during a hold, wobbling back this many degrees is fine
   faultAfterMs: 500,    // a form fault must last this long before it counts
-  nearBand: 15,         // within this many degrees of target, the limb shows amber
+  nearBand: 15,         // within this many degrees of target, the limb shows cyan
 };
 
 // MediaPipe assets. If scripts/fetch-offline.ps1 has been run, the local copies
@@ -56,4 +56,33 @@ export const MEDIAPIPE = {
 export const SUPABASE = {
   url: 'https://cnrjwmmeegjvysgspbnv.supabase.co',
   key: 'sb_publishable_iAPgzeuwuxXf3PLToA4OxQ_EN_gOXlj',
+};
+
+// 3D joint angles: how far the patient may be turned before depth is used.
+export const DEPTH = {
+  from: 20,   // up to this many degrees off the ideal view, use the picture alone
+  full: 45,   // from here on, use the 3D angle alone
+  warn: 60,   // beyond this, ask the patient to turn
+};
+
+// Movement smoothness (log dimensionless jerk).
+export const SMOOTHNESS = {
+  sigmaMs: 100,   // low-pass before differentiating: at least this wide…
+  sigmaShare: 0.07, // …and this share of the movement's length, so slow ones aren't penalised
+  minMs: 300,     // shorter movements can't be judged
+  minFps: 8,      // nor can choppy tracking
+  minRange: 15,   // nor very small movements (degrees)
+  best: -5,       // about as smooth as an ideal minimum-jerk movement: scores 100
+  worst: -9,      // stopping and starting several times: scores 0
+};
+
+// Pain–motion map.
+export const PAIN_MAP = {
+  bin: 10,            // width of each angle band
+  lookBackMs: 1000,   // people report pain about this late
+  maxAgeMs: 20000,    // a report this long after moving isn't tied to an angle
+  priorSec: 5,        // steadies the rate where there is little data
+  minReports: 3,      // fewer than this isn't a pattern
+  clusterSpan: 25,    // a cluster is at most this wide (degrees)…
+  clusterShare: 0.6,  // …and holds at least this share of the reports
 };

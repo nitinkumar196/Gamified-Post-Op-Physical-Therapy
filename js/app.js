@@ -1,7 +1,10 @@
 // Patient app: screens, the per-frame form-check loop, pain handling and the
 // game layer (XP, levels, streak, avatar, family summary).
-import { APP_NAME, XP, TRACKING } from './config.js';
+import { APP_NAME, XP, TRACKING, DEPTH } from './config.js';
 import { LandmarkSmoother } from './filters.js';
+import { angle3D, bodyTurn, blendAngle, depthWeight } from './depth.js';
+import { MotionLog, smoothnessScore } from './motion.js';
+import { jointLoads } from './load.js';
 import { EXERCISES, jointsFor, pickSide, prescription, byPart } from './exercises.js';
 import { RepCounter } from './repCounter.js';
 import { Smoother } from './geometry.js';
@@ -74,6 +77,8 @@ const ctx = canvas.getContext('2d');
 const video = $('video');
 const sim = new Simulator();
 const lmSmoother = new LandmarkSmoother({ trust: 0.3, holdMs: TRACKING.dropoutGraceMs });
+// The same joints in metres. Depth is the noisiest part, so it's smoothed hardest.
+const worldSmoother = new LandmarkSmoother({ trust: 0.3, holdMs: TRACKING.dropoutGraceMs, depth: { minCutoff: 0.6, beta: 1.5 } });
 
 const S = {
   profile: null,
@@ -129,6 +134,8 @@ function renderHome() {
         `<button type="button" class="btn ghost small" data-practice="${def.id}">${def.icon} ${tr(def.short)}</button>`).join('')}</div>
     </div>`).join('');
   for (const b of document.querySelectorAll('[data-practice]')) b.onclick = () => startSession([b.dataset.practice]);
+  S.kg = weightKg();
+  $('in-weight').value = S.kg ?? '';
   updateVoiceButton();
   updateAccountButton();
   show('home');
@@ -144,6 +151,13 @@ $('btn-voice').onclick = () => {
   store.saveSettings({ ...store.getSettings(), voice: coach.enabled });
   updateVoiceButton();
   if (coach.enabled) coach.say('Voice coaching is on', { gap: 0 });
+};
+
+$('in-weight').onchange = (e) => {
+  const kg = +e.target.value;
+  store.saveSettings({ ...store.getSettings(), kg: kg >= 30 && kg <= 250 ? kg : null });
+  S.kg = weightKg();
+  e.target.value = S.kg ?? '';
 };
 
 $('btn-reset').onclick = () => {
@@ -261,6 +275,7 @@ async function switchCamera() {
     await attachCamera(cam);
     if (S.ex) { S.ex.counter.reset(); S.ex.smoother.reset(); S.ex.side = S.ex.fixedSide; }
     lmSmoother.reset();
+    worldSmoother.reset();
     const n = cameras.findIndex((d) => d.deviceId === cam.deviceId) + 1;
     showCue(n > 0 ? tr('{cam} ({n} of {m})', { cam: cameraName(cam), n, m: cameras.length }) : cameraName(cam));
   } catch (err) {
@@ -331,6 +346,11 @@ function beginExercise() {
       reach: TRACKING.reachSlack, tolerance: TRACKING.holdSlack, minAttempt: def.minAttempt ?? 12,
     }),
     smoother: new Smoother(120),
+    turn: new Smoother(500),      // how far the patient is turned from the ideal view
+    turnedSince: null,
+    ghostShift: new Smoother(300), // keeps the flat ghost limb in step with the 3D angle
+    log: new MotionLog({ direction: def.direction, scored: def.smoothness !== false }),
+    lastLift: null,
     reps: [], partials: 0, best: null, faults: {}, faultSince: {}, finalized: false,
     lastGood: -Infinity,
     // Set-up check: 'safety' (checklist) → 'position' (footprints) → 'go' (counting reps)
@@ -339,6 +359,9 @@ function beginExercise() {
     posSince: null,
   };
   lmSmoother.reset();
+  worldSmoother.reset();
+  $('hud-3d').hidden = true;
+  $('load-legend').hidden = true;
   if (S.source.kind === 'sim') sim.setExercise(id);
   updateCameraControls();
   $('hud-name').textContent = tr(def.short);
@@ -436,7 +459,7 @@ function loop() {
     sizeCanvas(w, h);
     const frame = sim.frame(now);
     sim.draw(ctx, frame.figure);
-    landmarks = frame.landmarks;
+    landmarks = frame; // { landmarks, world }, like detectPose()
   } else {
     if (video.readyState < 2 || !video.videoWidth) { requestAnimationFrame(loop); return; }
     w = video.videoWidth; h = video.videoHeight;
@@ -455,10 +478,13 @@ function loop() {
   requestAnimationFrame(loop);
 }
 
-function processFrame(rawLandmarks, w, h, now) {
+const isFrontView = (def) => def.posture === 'standingFront' || def.posture === 'upperFront';
+
+function processFrame(raw, w, h, now) {
   const ex = S.ex;
   const def = ex.def;
-  const landmarks = lmSmoother.update(rawLandmarks, now);
+  const landmarks = lmSmoother.update(raw?.landmarks ?? null, now);
+  const world = worldSmoother.update(raw?.world ?? null, now);
   if (!landmarks) { setStatus('Step into view of the camera'); setProgress(0); return; }
 
   const pts = toPixels(landmarks, w, h, S.source.mirror);
@@ -483,10 +509,24 @@ function processFrame(rawLandmarks, w, h, now) {
   ex.lastGood = now;
   setStatus(null);
 
-  const m = ex.smoother.next(def.metric(j), now);
+  // The angle from the flat picture, corrected with depth as far as the patient is turned.
+  const turn = ex.turn.next(world ? bodyTurn(world, isFrontView(def)) : null, now);
+  const flat = def.metric(j);
+  let value = flat, weight = 0, deep = null;
+  if (def.angle && world) {
+    const w3 = jointsFor(world, ex.side);
+    deep = angle3D(...def.angle.map((k) => w3[k]));
+    ({ value, w: weight } = blendAngle(flat, deep, turn));
+  }
+  const m = ex.smoother.next(value, now);
   const faults = ex.counter.state === 'rest' ? [] : persistentFaults(def.checks(j), now);
 
-  for (const e of ex.counter.update(m, now, faults.map((f) => f.key))) handleEvent(e);
+  const events = ex.counter.update(m, now, faults.map((f) => f.key));
+  ex.log.push(now, value, ex.counter.state);
+  for (const e of events) {
+    ex.lastLift = ex.log.event(e.type, now) ?? ex.lastLift;
+    handleEvent(e);
+  }
   if (!S.running) return; // exercise may have just completed
 
   if (ex.rx.safetyLimit != null && m < ex.rx.safetyLimit) coach.say(def.cues.tooFar, { key: 'tooFar', gap: 3000 });
@@ -494,7 +534,14 @@ function processFrame(rawLandmarks, w, h, now) {
   const st = ex.counter.state;
   const good = (st === 'holding' || st === 'returning' || ex.counter.inTarget(m)) && faults.length === 0;
   const near = !good && ex.counter.reachN - ex.counter.n(m) <= TRACKING.nearBand;
-  const ghost = def.ghost(j, ex.rx.target);
+  // The ghost is drawn on the flat picture, where a turned limb looks shorter and
+  // less bent than it is. Shift it so the limb meets it exactly at the real target.
+  const shift = def.angle ? ex.ghostShift.next(flat - value, now) : 0;
+  const ghost = def.ghost(j, def.angle ? Math.max(5, Math.min(180, ex.rx.target + shift)) : ex.rx.target);
+  const loads = S.loadView ? currentLoads(ex, pts, world, st !== 'rest', turn) : null;
+  updateLoadLegend(loads, now);
+  showTurn(ex, turn, weight, st, now);
+  if (S.tech) showTech({ turn, weight, flat, deep, value, ex });
   drawOverlay(ctx, {
     pts, w, h, showSkeleton,
     working: def.working(j),
@@ -503,6 +550,8 @@ function processFrame(rawLandmarks, w, h, now) {
     arc: st === 'returning' ? null : def.arc(j, ghost),
     good,
     near,
+    fault: faults.length > 0,
+    loads,
     idle: st === 'rest',
     metric: m,
     unit: def.unit ?? '°',
@@ -510,6 +559,79 @@ function processFrame(rawLandmarks, w, h, now) {
     hold: ex.counter.holdProgress(now),
   });
   setProgress(ex.counter.progress(m));
+}
+
+// ───────────────────────── Joint load view ─────────────────────────
+
+const weightKg = () => {
+  const kg = +store.getSettings().kg;
+  return kg >= 30 && kg <= 250 ? kg : null;
+};
+const JOINT_NAMES = { hip: 'Hip', knee: 'Knee', ankle: 'Ankle', shoulder: 'Shoulder', elbow: 'Elbow' };
+
+function currentLoads(ex, pts, world, moving, turn) {
+  const { load } = ex.def;
+  const standing = !['arm', 'leg', 'shank'].includes(load);
+  // Standing loads need the trunk's position; don't guess it from hidden shoulders.
+  if (standing && [11, 12, 23, 24].some((i) => pts[i].v < TRACKING.minVisibility)) return null;
+  return jointLoads(load, { world, side: ex.side, kg: S.kg ?? 70, depth: depthWeight(turn), front: isFrontView(ex.def), moving });
+}
+
+let legendAt = 0;
+function updateLoadLegend(loads, now) {
+  $('load-legend').hidden = !S.loadView || !S.ex.def.load;
+  if ($('load-legend').hidden || now - legendAt < 250) return;
+  legendAt = now;
+  $('load-peak').textContent = loads
+    ? tr('{joint}: about {n} N·m', { joint: tr(JOINT_NAMES[loads.peak.name]), n: Math.round(loads.peak.nm) })
+    : tr('No load estimate right now');
+  $('load-note').textContent = `${tr(S.kg ? 'Estimated from gravity for {kg} kg.' : 'Estimated from gravity, assuming {kg} kg.', { kg: S.kg ?? 70 })} ${tr('Red means more load, not injury.')}`;
+}
+
+function toggleLoadView() {
+  if (!S.ex?.def.load) return;
+  S.loadView = !S.loadView;
+  legendAt = 0;
+  if (!S.loadView) $('load-legend').hidden = true;
+  $('btn-load').setAttribute('aria-pressed', String(S.loadView));
+}
+$('btn-load').onclick = toggleLoadView;
+
+// ───────────────────────── 3D angle: note, turn prompt, technical details ─────────────────────────
+
+function showTurn(ex, turn, weight, st, now) {
+  const chip = $('hud-3d');
+  chip.hidden = !(weight > 0.05);
+  if (!chip.hidden) chip.textContent = tr('3D angle · turned {n}°', { n: Math.round(turn / 5) * 5 });
+  // Too far round for even the 3D angle to be trusted. Only say so between reps, and only if it lasts.
+  if (!(turn > DEPTH.warn)) { ex.turnedSince = null; return; }
+  ex.turnedSince ??= now;
+  if (st === 'rest' && now - ex.turnedSince > 1500) {
+    coach.say(isFrontView(ex.def) ? 'Turn to face the camera' : 'Turn side-on to the camera', { key: 'turn', gap: 9000 });
+  }
+}
+
+let techAt = 0;
+function showTech({ turn, weight, flat, deep, value, ex }) {
+  const now = performance.now();
+  if (now - techAt < 120) return;
+  techAt = now;
+  const n = (v, d = 0) => (Number.isFinite(v) ? v.toFixed(d) : '–');
+  const lift = ex.lastLift;
+  $('tech').textContent = [
+    `body turned   ${n(turn)}°`,
+    `2D angle      ${n(flat)}${ex.def.unit ?? '°'}`,
+    `3D angle      ${n(deep)}${deep == null ? '' : '°'}`,
+    `3D weight w   ${n(weight, 2)}`,
+    `angle used    ${n(value)}${ex.def.unit ?? '°'}`,
+    `speed         ${n(ex.log.speed())}${ex.def.unit ?? '°'}/s`,
+    `last lift     ${lift == null ? '–' : `LDLJ ${n(lift, 2)} → ${smoothnessScore(lift)}/100`}`,
+  ].join('\n');
+}
+
+function toggleTech() {
+  S.tech = !S.tech;
+  $('tech').hidden = !S.tech;
 }
 
 /** Only faults that have lasted a moment count; one-frame glitches are ignored. */
@@ -578,6 +700,7 @@ function updateLevelChip() {
   $('hud-level').classList.toggle('easier', easier && !settingUp);
   $('hud-level').classList.toggle('setup', settingUp);
   $('btn-skip-setup').hidden = !settingUp;
+  $('btn-load').hidden = settingUp || !S.ex.def.load;
 }
 
 function setProgress(p) { $('hud-progress').style.width = `${Math.round(p * 100)}%`; }
@@ -612,10 +735,18 @@ function hideModal() { clearTimeout(modalTimer); $('modal').hidden = true; }
 
 // ───────────────────────── Pain-safe mode ─────────────────────────
 
+const PAIN_SPOT = {
+  lifting: 'Recorded near {n}°, on the way into the movement.',
+  holding: 'Recorded near {n}°, during the hold.',
+  lowering: 'Recorded near {n}°, on the way back.',
+};
+
 function reportPain() {
   if (!S.running) return;
   const ex = S.ex;
-  S.session.painEvents.push({ at: new Date().toISOString(), exercise: ex.id, rep: ex.reps.length + 1, level: ex.level });
+  const where = ex.log.painAt(performance.now()); // { angle, phase, estimated } or null
+  S.session.painEvents.push({ at: new Date().toISOString(), exercise: ex.id, rep: ex.reps.length + 1, level: ex.level, ...where });
+  const spot = where && !ex.def.unit ? `<p class="muted">${tr(PAIN_SPOT[where.phase], { n: where.angle })}</p>` : '';
   if (S.session.painEvents.length >= S.protocol.painStopsAfter) { stopForPain(); return; }
 
   S.session.painSafe = true;
@@ -629,10 +760,10 @@ function reportPain() {
     showModal(`<div class="pain-badge">${tr('PAIN')}</div>
       <h2>${tr('Pain noted')}</h2>
       <p class="good-text"><b>${tr('Switching to an easier version.')}</b></p>
-      <p class="muted">${tr('Target {a}° → {b}°, shorter hold.', { a: old, b: ex.rx.target })}<br>${tr('Logged for your physiotherapist.')}</p>`, 3000);
+      <p class="muted">${tr('Target {a}° → {b}°, shorter hold.', { a: old, b: ex.rx.target })}<br>${tr('Logged for your physiotherapist.')}</p>${spot}`, 3000);
   } else {
     coach.say('Pain noted. Go slowly, and rest whenever you need to.', { key: 'pain', gap: 0 });
-    showModal(`<div class="pain-badge">${tr('PAIN')}</div><h2>${tr('Pain noted')}</h2><p class="muted">${tr('Logged for your physiotherapist.')}</p>`, 2500);
+    showModal(`<div class="pain-badge">${tr('PAIN')}</div><h2>${tr('Pain noted')}</h2><p class="muted">${tr('Logged for your physiotherapist.')}</p>${spot}`, 2500);
   }
 }
 
@@ -662,10 +793,20 @@ function finalizeExercise(completed) {
   S.session.results.push({
     id: ex.id, level: ex.level, targetReps: ex.rx.reps, reps: ex.reps.length, goodReps: good,
     partials: ex.partials, best: ex.best == null ? null : Math.round(ex.best), faults: ex.faults, completed, xp,
-    setup: ex.setup,
+    setup: ex.setup, smooth: ex.log.smoothness(), exposure: ex.log.exposure(),
   });
   return xp;
 }
+
+/** "Smoothness 82/100 · smoother than last time", or nothing if it couldn't be judged. */
+function smoothText(r) {
+  if (r?.smooth?.score == null) return '';
+  const last = store.getSessions().filter((s) => s.id !== S.session.id).findLast((s) => s.exercises.some((e) => e.id === r.id && e.smooth?.score != null))
+    ?.exercises.find((e) => e.id === r.id).smooth.score;
+  const better = last != null && r.smooth.score >= last + 5 ? ` · ${tr('smoother than last time')}` : '';
+  return tr('Smoothness {n}/100', { n: r.smooth.score }) + better;
+}
+const smoothLine = (r) => { const t = smoothText(r); return t ? `<p>〰️ ${t}</p>` : ''; };
 
 function completeExercise() {
   S.running = false;
@@ -677,6 +818,7 @@ function completeExercise() {
   showModal(`<div class="tick">✓</div>
     <h2>${tr('{name} complete!', { name: tr(ex.def.short) })}</h2>
     <p>${tr('{n} reps · {g} with great form', { n: ex.reps.length, g: good })}</p>
+    ${smoothLine(S.session.results.at(-1))}
     <p class="xp-pop">+${xp} XP</p>
     ${next ? `<button class="btn primary big" id="m-next">${tr('Next: {name}', { name: tr(EXERCISES[next].short) })}</button>`
            : `<button class="btn primary big" id="m-summary">${tr('See my progress')}</button>`}`);
@@ -692,10 +834,16 @@ $('btn-end').onclick = () => {
   else { stopSource(); coach.stop(); renderHome(); }
 };
 
+$('hud-name').onclick = toggleTech; // the same details on a phone, which has no keys
+
 document.addEventListener('keydown', (e) => {
   if ($('screen-session').hidden || e.target.tagName === 'INPUT') return;
   if (e.key === 'p' || e.key === 'P') reportPain();
   if ((e.key === 'n' || e.key === 'N') && S.running) completeExercise(); // presenter shortcut
+  if (e.key === 'l' || e.key === 'L') toggleLoadView();
+  if (e.key === 'd' || e.key === 'D') toggleTech();
+  // Turn the demo patient away from the camera, to show the 3D correction working.
+  if ((e.key === 't' || e.key === 'T') && S.source?.kind === 'sim') sim.setTurn({ 0: 30, 30: 45 }[sim.turn] ?? 0);
 });
 
 // ───────────────────────── Summary ─────────────────────────
@@ -752,7 +900,7 @@ function renderSummary(rec, before, after, gardenBefore, gardenAfter) {
   const lines = rec.exercises.map((r) => {
     const def = EXERCISES[r.id];
     const best = r.best != null ? ` · ${tr('best {n}°', { n: r.best })}` : '';
-    return `<li>${r.completed ? '✅' : '⏸️'} <b>${tr(def.short)}</b>: ${tr('{a}/{b} reps', { a: r.reps, b: r.targetReps })}${best}${r.level === 'easier' ? ` · ${tr('easier version')}` : ''}</li>`;
+    return `<li>${r.completed ? '✅' : '⏸️'} <b>${tr(def.short)}</b>: ${tr('{a}/{b} reps', { a: r.reps, b: r.targetReps })}${best}${r.level === 'easier' ? ` · ${tr('easier version')}` : ''}${smoothText(r) ? `<br><span class="muted">〰️ ${smoothText(r)}</span>` : ''}</li>`;
   });
   if (rec.painEvents.length) {
     lines.push(`<li>${tr('⚠️ Pain reported {n}×', { n: rec.painEvents.length })} · ${tr(rec.stoppedForPain ? 'session stopped, physio alerted' : 'switched to easier version')}</li>`);

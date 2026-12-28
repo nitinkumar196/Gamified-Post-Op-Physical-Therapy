@@ -10,7 +10,7 @@ Patients recovering from joint surgery (mostly knee and hip, mostly aged 51+) do
 | Problem (from survey) | What the app does about it |
 |---|---|
 | Boredom / low motivation (39% patients, 33% clinicians) | An avatar that heals, XP and levels, daily streaks, beat-your-best goals |
-| Unsure if form is correct (29% patients, 34% families) | A live camera feed with an **AR "ghost limb"** showing the correct position, plus instant red/green feedback and voice cues |
+| Unsure if form is correct (29% patients, 34% families) | A live camera feed with an **AR "ghost limb"** showing the correct position, plus instant colour feedback and voice cues |
 | Pain and overexertion (main clinician concern) | A PAIN button that switches to an easier version; a second report stops the session and alerts the physio. Depth and range limits are set by the clinician |
 | No visibility between visits (clinicians, families) | A clinician dashboard (ROM trend, form accuracy, adherence, pain log) and a daily WhatsApp summary for family |
 | Older, low-tech users | Large text, voice coaching, one-button flow, family-assisted setup, regional languages later |
@@ -88,7 +88,7 @@ For each camera frame:
 4. **Compute metrics**: joint angles in pixel space (e.g. hip–knee–ankle). Smooth them with an exponential moving average to remove jitter.
 5. **Rep state machine**: `rest → moving → holding → returning → rest`. A rep counts only if the target was reached and held for the prescribed time. A movement that falls short is logged as a "partial" with an "a little higher" cue.
 6. **Form rules**: per-exercise checks (thigh stays on chair, chest up, not too deep). Each fault gives a voice cue and is recorded against the rep.
-7. **Overlay**: the patient's working limb is drawn red or green, the ghost limb shows the target as a dashed green line, an arc shows which way to move, and a ring fills during the hold.
+7. **Overlay**: the patient's working limb is drawn blue, cyan or green (purple for a form fault), the ghost limb shows the target as a dashed green line, an arc shows which way to move, and a ring fills during the hold.
 
 **Accuracy notes.** A single 2D camera works best side-on for sagittal-plane exercises (knee bend and straighten, squats, hip flexion). Frontal-plane exercises (hip abduction) need a front view. We tell the user where to put the phone for each exercise. Expect roughly ±5–10° error compared with a goniometer, which we will measure (see §9).
 
@@ -142,11 +142,12 @@ Safety rules for the game layer: no timers that push speed, no leaderboards betw
 
 ### Phase 0: Presentation prototype (done in this repo)
 - Web app, runs in Chrome on a laptop or phone, no install.
-- Two exercises: **seated knee extension** and **mini squat**, with the AR ghost limb, red/green form feedback, voice coaching, rep counting and hold timer.
+- Two exercises: **seated knee extension** and **mini squat**, with the AR ghost limb, coloured form feedback, voice coaching, rep counting and hold timer.
 - PAIN button → easier version → stop and alert on the second report.
 - Recovery garden (plants, a range-of-motion tree, sunshine and butterflies), XP and levels, streak, session summary, WhatsApp share to family.
 - Clinician page: protocol editor (targets, reps, holds, limits) and a progress dashboard from local data.
 - **Demo mode** with a simulated patient, as a backup if the camera or lighting fails during the presentation.
+- **Motion analysis:** 3D-corrected joint angles when the patient is turned, a movement smoothness score, a pain–motion map for the clinician, and a joint load heatmap. See "Motion analysis" in the README for what each can and can't tell you.
 - **Set-up check (Floor Portal lite):** before each exercise, a tap-to-confirm spoken safety checklist, then footprints on the camera view. Pose tracking confirms the patient is placed so the whole movement stays in view, guiding them with body-relative cues ("move your chair back", "take a small step forward"). Reps only start counting once they've held still in place for 1.5 s. Clinicians can switch it off, and patients can skip it.
 
 ### Phase 1: MVP (about 6–8 weeks)
@@ -177,6 +178,9 @@ Safety rules for the game layer: no timers that push speed, no leaderboards betw
 | What | How | Target |
 |---|---|---|
 | Angle accuracy | Measure 30+ poses with a goniometer and the app at the same time | Mean absolute error ≤ 8° (side view) |
+| 3D angles | Hold the same pose and film it from 0°, 30° and 45° off; compare 2D, 3D and blended angles with a goniometer | Blended angle no worse than 2D side-on, better when turned |
+| Smoothness | The same person does smooth and deliberately hesitant reps; check the scores separate them | Clear separation for each person |
+| Joint load | Compare with a force plate or published values for a squat and a held leg | Right order of joints; sizes within about 25% |
 | Rep counting | Record 10 people × 2 exercises; compare app count with a manual count | ≥ 95% agreement |
 | Feedback latency | Time from movement to colour change | < 200 ms on a mid-range Android phone |
 | Usability (older users) | 5–8 people aged 55+ do a session with no help | SUS ≥ 70; task completion without help |
@@ -212,7 +216,7 @@ All three: user testing with patients, families and clinicians, and the presenta
 ## 12. Demo script for the presentation (about 3 minutes)
 
 1. **Home screen**: "Good morning! Let's heal Raju today." Point out the heart avatar, level, streak and today's plan (storyboard panel 1).
-2. **Knee extension, live**: one teammate sits side-on to the laptop camera. Show the green dashed ghost shin, the limb red → green, the hold ring and the voice cue "Lift a little higher" (panel 2).
+2. **Knee extension, live**: one teammate sits side-on to the laptop camera. Show the green dashed ghost shin, the limb blue → green, the hold ring and the voice cue "Lift a little higher" (panel 2).
 3. **Pain**: tap PAIN (or press `P`). The app says it is switching to the easier version, the target drops from 165° to 150°, and the event is logged (panel 3).
 4. **Mini squat**: show the "chest up" cue and the depth limit.
 5. **Summary**: Level up, streak Day 5, WhatsApp summary to the daughter (panel 4).

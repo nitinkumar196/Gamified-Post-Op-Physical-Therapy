@@ -6,15 +6,21 @@ import { rotate, add, scale, sub, unit, len } from './geometry.js';
 
 const W = 1280, H = 720;
 const ease = (x) => x * x * (3 - 2 * x);
+const M_PER_PX = 0.0025; // the figure is about 1.7 m tall
+const HALF_WIDTH = 50;   // near and far side of the body sit this far in front of and behind its middle (px)
 
 // Piecewise cycle: rest → rise → hold → lower → rest. Returns 0..1 of peak.
-function cycle(t, { rest1, rise, hold, lower, rest2 }) {
+// hesitate: that rep is lifted in two goes, to show a low smoothness score.
+function cycle(t, { rest1, rise, hold, lower, rest2, hesitate = -1 }) {
   const T = rest1 + rise + hold + lower + rest2;
   const k = Math.floor(t / T);
   let u = t - k * T;
   let f;
   if (u < rest1) f = 0;
-  else if ((u -= rest1) < rise) f = ease(u / rise);
+  else if ((u -= rest1) < rise) {
+    const x = u / rise;
+    f = k === hesitate ? (x < 0.5 ? 0.5 * ease(2 * x) : 0.5 + 0.5 * ease(2 * x - 1)) : ease(x);
+  }
   else if ((u -= rise) < hold) f = 1;
   else if ((u -= hold) < lower) f = 1 - ease(u / lower);
   else f = 0;
@@ -31,7 +37,10 @@ const START_OFFSET = {
 };
 
 export class Simulator {
-  constructor() { this.setExercise('kneeExtension'); }
+  constructor() { this.turn = 0; this.setExercise('kneeExtension'); }
+
+  /** Turn the demo patient away from the ideal view, to show the 3D angle correction. */
+  setTurn(degrees) { this.turn = degrees; }
 
   // mode: 'wait' (resting in the wrong spot, during the safety checklist),
   //       'arrive' (moving into place, during the position check),
@@ -49,7 +58,7 @@ export class Simulator {
     return far * (1 - k * k * (3 - 2 * k));
   }
 
-  /** Returns { landmarks (normalised, 33), figure (pixel points for drawing) }. */
+  /** Returns { landmarks (normalised, 33), world (metres, 33), figure (pixel points for drawing) }. */
   frame(now) {
     const t = this.mode === 'exercise' ? (now - this.t0) / 1000 : 0;
     const make = {
@@ -66,7 +75,17 @@ export class Simulator {
       if (v && typeof v === 'object' && 'x' in v) P[k] = { x: v.x + dx, y: v.y };
     }
     const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 0 }));
-    const set = (i, p, v) => { lm[i] = { x: p.x / W, y: p.y / H, z: 0, visibility: v }; };
+    const world = Array.from({ length: 33 }, () => ({ x: 0, y: 0, z: 0, visibility: 0 }));
+    // Give the flat figure depth, then turn it about a vertical axis through the hip.
+    // The camera only sees the turned x and y; world points keep the depth too.
+    const cos = Math.cos(rad(this.turn)), sin = Math.sin(rad(this.turn));
+    const cx = P.hip.x, cy = P.hip.y, side = P.kind === 'front' ? 0 : HALF_WIDTH;
+    const spin = (p, z) => ({ x: cx + (p.x - cx) * cos + z * sin, y: p.y, z: z * cos - (p.x - cx) * sin });
+    const set = (i, p, v) => {
+      const q = spin(p, i === 0 ? 0 : i % 2 ? side : -side); // odd = far (left) side, even = near side
+      lm[i] = { x: q.x / W, y: q.y / H, z: 0, visibility: v };
+      world[i] = { x: (q.x - cx) * M_PER_PX, y: (q.y - cy) * M_PER_PX, z: q.z * M_PER_PX, visibility: v };
+    };
     // Near side = anatomical right (12, 14, 16, 24, 26, 28, 30, 32); far side = left.
     set(0, P.head, 0.99);
     set(12, P.shoulder, 0.97);
@@ -79,11 +98,22 @@ export class Simulator {
     const fv = P.farVis ?? [0.6, 0.55, 0.5];
     set(23, P.farHip, fv[0]); set(25, P.farKnee, fv[1]); set(27, P.farAnkle, fv[2]);
     set(29, add(P.farAnkle, { x: -10, y: 8 }), 0.4); set(31, add(P.farAnkle, { x: 35, y: 10 }), 0.4);
-    return { landmarks: lm, figure: P };
+    let figure = P;
+    if (this.turn) {
+      figure = { ...P };
+      for (const [k, v] of Object.entries(P)) {
+        if (v && typeof v === 'object' && 'x' in v) figure[k] = spin(v, k === 'head' || k === 'torsoDir' ? 0 : k.startsWith('far') ? side : -side);
+      }
+      if (P.chair) {
+        const seat = (x) => spin({ x: x + dx, y: 0 }, 0).x - dx;
+        figure.chair = { ...P.chair, x0: seat(P.chair.x0), x1: seat(P.chair.x1) };
+      }
+    }
+    return { landmarks: lm, world, figure };
   }
 
   #kneeExt(t) {
-    const { rep, f } = cycle(t, { rest1: 1.2, rise: 1.6, hold: 2.6, lower: 1.4, rest2: 0.8 });
+    const { rep, f } = cycle(t, { rest1: 1.2, rise: 1.6, hold: 2.6, lower: 1.4, rest2: 0.8, hesitate: 1 });
     const peaks = [170, 168, 148, 171, 167, 166, 169];
     const peak = peaks[rep % peaks.length];
     const knee = 92 + (peak - 92) * f + noise(t, 1);

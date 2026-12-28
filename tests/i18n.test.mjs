@@ -31,6 +31,10 @@ function phrases() {
   // Sign-in error messages returned by friendlyError()
   const fe = read('js/app.js').split('function friendlyError')[1]?.split('return m;')[0] ?? '';
   for (const m of fe.matchAll(/return '([^']+)'/g)) out.add(m[1]);
+  // Pain positions, joint names and turn prompts, picked while the app runs
+  const app = read('js/app.js');
+  for (const m of app.matchAll(/'(Recorded near[^']+|Turn (?:to face|side-on)[^']+)'/g)) out.add(m[1]);
+  for (const m of (app.match(/JOINT_NAMES = \{([^}]+)\}/)?.[1] ?? '').matchAll(/'([^']+)'/g)) out.add(m[1]);
   out.add('Take a small step forward');
   out.add('Take a small step back');
   // Static page text

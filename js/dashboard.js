@@ -5,9 +5,10 @@
 import { EXERCISES, byPart } from './exercises.js';
 import * as store from './store.js';
 import * as cloud from './cloud.js';
+import { painMap } from './painMap.js';
 
 // What the page is showing: local data, or a linked patient's cloud data.
-const V = { source: 'local', patient: null, data: null, me: null, patients: [], error: '' };
+const V = { source: 'local', patient: null, data: null, me: null, patients: [], error: '', quality: null };
 
 function currentData() {
   if (V.source === 'cloud' && V.data) {
@@ -51,6 +52,7 @@ function render() {
   renderTiles(sessions, st);
   renderChart($('c-knee'), series(sessions, 'kneeExtension'), protocol.exercises.kneeExtension.target);
   renderChart($('c-squat'), series(sessions, 'miniSquat'), protocol.exercises.miniSquat.target);
+  renderQuality(sessions, protocol);
   renderTable(sessions);
   renderProtocol(protocol);
 }
@@ -72,7 +74,7 @@ function renderAlerts(sessions) {
   }
   const painCount = recent.reduce((a, s) => a + s.painEvents.length, 0);
   if (painCount >= 3 && !rows.length) {
-    rows.push(`<div class="alert-row"><span class="icon">⚠️</span><div><b>${painCount} pain reports this week.</b> Review the targets below.</div></div>`);
+    rows.push(`<div class="alert-row"><span class="icon">⚠️</span><div><b>${painCount} pain reports this week.</b> See the pain–motion map for where they happen, and review the targets below.</div></div>`);
   }
   $('d-alerts').innerHTML = rows.join('');
 }
@@ -95,44 +97,125 @@ function renderTiles(sessions, st) {
     `<div class="tile"><div class="label">${t.label}</div><div class="value">${t.value}</div><div class="sub">${t.sub}</div></div>`).join('');
 }
 
-function series(sessions, id) {
+// ───────── Movement quality: smoothness and the pain–motion map ─────────
+
+function renderQuality(sessions, protocol) {
+  const used = Object.values(EXERCISES).filter((d) => sessions.some((s) => s.exercises.some((e) => e.id === d.id)));
+  const pains = (id) => sessions.reduce((n, s) => n + s.painEvents.filter((p) => p.exercise === id).length, 0);
+  if (!used.some((d) => d.id === V.quality)) {
+    V.quality = [...used].sort((a, b) => pains(b.id) - pains(a.id))[0]?.id ?? null; // start where it hurts most
+  }
+  const pick = $('d-quality');
+  pick.innerHTML = used.map((d) => `<option value="${d.id}" ${d.id === V.quality ? 'selected' : ''}>${d.name}</option>`).join('') || '<option>No sessions yet</option>';
+  pick.disabled = !used.length;
+  pick.onchange = () => { V.quality = pick.value; renderQuality(sessions, protocol); };
+
+  const def = EXERCISES[V.quality];
+  if (def?.smoothness === false) $('c-smooth').innerHTML = '<div class="empty">Not measured for this exercise: the movement is too small, or it’s a hold.</div>';
+  else {
+    renderChart($('c-smooth'), series(sessions, V.quality, (e) => e.smooth?.score), null,
+      { unit: '', range: [0, 100], label: 'Smoothness score per session', empty: 'No smoothness recorded yet' });
+  }
+  renderPainMap(sessions, def, protocol);
+}
+
+function renderPainMap(sessions, def, protocol) {
+  const el = $('c-pain'), note = $('d-pain-note');
+  note.innerHTML = '';
+  if (!def) { el.innerHTML = '<div class="empty">No sessions yet</div>'; return; }
+  const unit = def.unit ?? '°';
+  const map = painMap(sessions, def.id);
+  const extra = map.unlocated ? `${map.unlocated} report${map.unlocated === 1 ? '' : 's'} couldn’t be matched to an angle. ` : '';
+  if (!map.located) {
+    el.innerHTML = `<div class="empty">${map.unlocated ? 'No pain report has a position yet' : 'No pain reported in this exercise'}</div>`;
+    note.textContent = extra;
+    return;
+  }
+  const W = 520, H = 230, m = { l: 34, r: 12, t: 22, b: 40 };
+  const step = (W - m.l - m.r) / map.bins.length, bw = Math.min(34, step - 4);
+  const top = Math.max(...map.bins.map((b) => b.perMin)) * 1.05 || 1;
+  const tick = [1, 2, 5, 10, 20, 50].find((t) => top / t <= 5) ?? 100;
+  const y = (v) => m.t + (1 - v / top) * (H - m.t - m.b);
+  const x = (i) => m.l + step * (i + 0.5);
+  const every = Math.ceil(map.bins.length / 9);
+  const ticks = [];
+  for (let v = 0; v <= top; v += tick) ticks.push(v);
+  const bar = (b, i) => {
+    const h = y(0) - y(b.perMin), r = Math.min(4, h), x0 = x(i) - bw / 2;
+    if (!b.reports) return '';
+    return `<path class="pain-bar" d="M${x0},${y(0)} v${-(h - r)} q0,${-r} ${r},${-r} h${bw - 2 * r} q${r},0 ${r},${r} v${h - r}z"/>
+      <text class="end-label" x="${x(i)}" y="${y(b.perMin) - 6}" text-anchor="middle">${b.reports}</text>`;
+  };
+  el.innerHTML = `
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Pain reports by angle: ${map.bins.filter((b) => b.reports).map((b) => `${b.reports} at ${b.from} to ${b.to}${unit}`).join(', ')}">
+      <g class="grid">${ticks.map((v) => `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}"/>`).join('')}</g>
+      <g class="axis">${ticks.map((v) => `<text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join('')}
+        ${map.bins.map((b, i) => (i % every === 0 ? `<text x="${x(i)}" y="${H - 22}" text-anchor="middle">${b.from}–${b.to}</text>` : '')).join('')}
+        <text x="${(W + m.l) / 2}" y="${H - 4}" text-anchor="middle">${def.unit ? 'foot height, % of leg length' : 'angle in the movement (°)'}</text></g>
+      ${map.bins.map(bar).join('')}
+      <line class="baseline" x1="${m.l}" x2="${W - m.r}" y1="${y(0)}" y2="${y(0)}"/>
+      ${map.bins.map((_, i) => `<rect data-i="${i}" x="${x(i) - step / 2}" y="0" width="${step}" height="${H - m.b}" fill="transparent"/>`).join('')}
+    </svg><div class="tooltip" hidden></div>`;
+  const tip = el.querySelector('.tooltip');
+  for (const hit of el.querySelectorAll('rect[data-i]')) {
+    hit.onpointerenter = () => {
+      const i = +hit.dataset.i, b = map.bins[i], box = el.querySelector('svg').getBoundingClientRect();
+      tip.hidden = false;
+      tip.style.left = `${(x(i) / W) * box.width}px`;
+      tip.style.top = `${(y(b.perMin) / H) * box.height}px`;
+      tip.textContent = `${b.from}–${b.to}${unit}: ${b.reports} report${b.reports === 1 ? '' : 's'} in ${Math.round(b.seconds)} s`;
+    };
+    hit.onpointerleave = () => { tip.hidden = true; };
+  }
+
+  const c = map.cluster, target = protocol.exercises[def.id].target;
+  if (c) {
+    const up = def.direction === 'up', past = up ? target >= c.from : target <= c.to;
+    note.innerHTML = `<p class="pain-note"><b>${c.n} of ${c.of} reports fall between ${c.from}${unit} and ${c.to}${unit}.</b>
+      ${past ? `The current target (${target}${unit}) goes past this. If it suits your plan, a target ${up ? `below ${c.from}` : `above ${c.to}`}${unit} would avoid it for now.` : 'The current target stops short of this.'}</p>`;
+  } else note.innerHTML = '<p class="muted">Too few reports, or too spread out, to call it a pattern.</p>';
+  note.innerHTML += `<p class="muted">${extra}Positions are estimates, because pain is reported a moment after it happens. The app never changes a target by itself.</p>`;
+}
+
+function series(sessions, id, value = (e) => e.best) {
   const out = [];
   for (const s of sessions) {
     const e = s.exercises.find((x) => x.id === id);
-    if (e && e.best != null) out.push({ date: s.startedAt, value: e.best, level: e.level });
+    if (e && value(e) != null) out.push({ date: s.startedAt, value: value(e), level: e.level });
   }
   return out;
 }
 
 // Single-series line chart in SVG with a target reference line and hover tooltip.
-function renderChart(el, pts, target) {
-  if (!pts.length) { el.innerHTML = '<div class="empty">No sessions yet</div>'; return; }
+function renderChart(el, pts, target, { unit = '°', range = null, label = 'Best angle per session', empty = 'No sessions yet' } = {}) {
+  if (!pts.length) { el.innerHTML = `<div class="empty">${empty}</div>`; return; }
   const W = 520, H = 230, m = { l: 40, r: 56, t: 14, b: 30 };
-  const vals = [...pts.map((p) => p.value), target];
+  const vals = [...pts.map((p) => p.value), target].filter((v) => v != null);
   let lo = Math.floor((Math.min(...vals) - 6) / 10) * 10, hi = Math.ceil((Math.max(...vals) + 4) / 10) * 10;
   if (hi - lo < 20) hi = lo + 20;
+  if (range) [lo, hi] = range;
   const x = (i) => m.l + (pts.length === 1 ? (W - m.l - m.r) / 2 : (i * (W - m.l - m.r)) / (pts.length - 1));
   const y = (v) => m.t + ((hi - v) * (H - m.t - m.b)) / (hi - lo);
   const ticks = [];
-  for (let v = lo; v <= hi; v += 10) ticks.push(v);
+  for (let v = lo; v <= hi; v += range ? 25 : 10) ticks.push(v);
   const step = Math.ceil(pts.length / 6);
 
   const path = pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
   const last = pts.at(-1);
   el.innerHTML = `
-    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Best angle per session, latest ${last.value}°, target ${target}°">
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}, latest ${last.value}${unit}${target == null ? '' : `, target ${target}${unit}`}">
       <g class="grid">${ticks.map((v) => `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}"/>`).join('')}</g>
       <line class="baseline" x1="${m.l}" x2="${W - m.r}" y1="${H - m.b}" y2="${H - m.b}"/>
       <g class="axis">
-        ${ticks.map((v) => `<text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${v}°</text>`).join('')}
+        ${ticks.map((v) => `<text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${v}${unit}</text>`).join('')}
         ${pts.map((p, i) => (i % step === 0 || i === pts.length - 1)
           ? `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${new Date(p.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</text>` : '').join('')}
       </g>
-      <line class="target" x1="${m.l}" x2="${W - m.r}" y1="${y(target)}" y2="${y(target)}"/>
-      <text class="target-label" x="${W - m.r + 6}" y="${y(target) + 4}">target</text>
+      ${target == null ? '' : `<line class="target" x1="${m.l}" x2="${W - m.r}" y1="${y(target)}" y2="${y(target)}"/>
+      <text class="target-label" x="${W - m.r + 6}" y="${y(target) + 4}">target</text>`}
       <path class="series" d="${path}"/>
       ${pts.map((p, i) => `<circle class="dot" cx="${x(i)}" cy="${y(p.value)}" r="4.5"/>`).join('')}
-      <text class="end-label" x="${x(pts.length - 1) + 10}" y="${y(last.value) - 8}">${last.value}°</text>
+      <text class="end-label" x="${x(pts.length - 1) + 10}" y="${y(last.value) - 8}">${last.value}${unit}</text>
       <line class="crosshair" y1="${m.t}" y2="${H - m.b}" x1="0" x2="0" visibility="hidden"/>
       <rect x="${m.l - 10}" y="0" width="${W - m.l - m.r + 20}" height="${H}" fill="transparent" class="hit"/>
     </svg>
@@ -151,7 +234,7 @@ function renderChart(el, pts, target) {
     tip.hidden = false;
     tip.style.left = `${(x(best) / W) * r.width}px`;
     tip.style.top = `${(y(p.value) / H) * r.height}px`;
-    tip.textContent = `${fmtDate(p.date)} · ${p.value}°${p.level === 'easier' ? ' (easier)' : ''}`;
+    tip.textContent = `${fmtDate(p.date)} · ${p.value}${unit}${p.level === 'easier' ? ' (easier)' : ''}`;
   });
   hit.addEventListener('pointerleave', () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); });
 }
@@ -162,20 +245,23 @@ function renderTable(sessions) {
     s.exercises.forEach((e, i) => {
       const attempts = e.reps + e.partials;
       const faults = Object.entries(e.faults || {}).map(([k, n]) => `${FAULT_NAMES[k] || k} ×${n}`).join(', ') || '–';
-      const pain = s.painEvents.filter((p) => p.exercise === e.id).length;
+      const pains = s.painEvents.filter((p) => p.exercise === e.id), pain = pains.length;
+      const unit = EXERCISES[e.id]?.unit ?? '°';
+      const spots = pains.filter((p) => p.angle != null).map((p) => `${p.angle}${unit}`).join(', ');
       rows.push(`<tr>
         <td>${i === 0 ? fmtDate(s.startedAt) : ''}</td>
         <td>${esc(EXERCISES[e.id]?.short ?? e.id)}${e.completed ? '' : ' <span class="muted">(stopped)</span>'}</td>
         <td>${e.level === 'easier' ? '<span class="pill easier">easier</span>' : 'normal'}</td>
         <td class="num">${e.reps}/${e.targetReps}${e.partials ? ` <span class="muted">+${e.partials} partial</span>` : ''}</td>
         <td class="num">${attempts ? Math.round((e.goodReps / attempts) * 100) : 0}%</td>
-        <td class="num">${e.best != null ? `${e.best}°` : '–'}</td>
+        <td class="num">${e.best != null ? `${e.best}${unit}` : '–'}</td>
+        <td class="num">${e.smooth?.score ?? '–'}</td>
         <td>${faults}</td>
-        <td>${pain ? `<span class="pill pill-pain">${pain}× pain${s.stoppedForPain ? ', stopped' : ''}</span>` : '–'}</td>
+        <td>${pain ? `<span class="pill pill-pain">${pain}× pain${spots ? ` at ${spots}` : ''}${s.stoppedForPain ? ', stopped' : ''}</span>` : '–'}</td>
       </tr>`);
     });
   }
-  $('d-rows').innerHTML = rows.join('') || '<tr><td colspan="8" class="muted">No sessions yet.</td></tr>';
+  $('d-rows').innerHTML = rows.join('') || '<tr><td colspan="9" class="muted">No sessions yet.</td></tr>';
 }
 
 const FIELDS = [

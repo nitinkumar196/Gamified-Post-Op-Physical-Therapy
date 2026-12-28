@@ -43,13 +43,17 @@ export function initPose(onStatus = () => {}) {
 }
 
 let lastTs = 0;
-/** Returns 33 normalised landmarks ({x, y, z, visibility}) or null. */
+/**
+ * Returns { landmarks, world } or null: 33 normalised picture points
+ * ({x, y, z, visibility}) and the same joints in metres, with estimated depth.
+ */
 export function detectPose(video, now) {
   if (!landmarker) return null;
   const ts = Math.max(now, lastTs + 1); // timestamps must strictly increase
   lastTs = ts;
   const result = landmarker.detectForVideo(video, ts);
-  return result.landmarks?.[0] ?? null;
+  const landmarks = result.landmarks?.[0];
+  return landmarks ? { landmarks, world: result.worldLandmarks?.[0] ?? null } : null;
 }
 
 /** Normalised landmarks → pixel points {x, y, v}, optionally mirrored for selfie view. */

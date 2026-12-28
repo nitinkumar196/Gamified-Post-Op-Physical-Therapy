@@ -73,6 +73,9 @@
             <summary data-i18n>Practise a single exercise</summary>
             <div class="practice-list" id="practice-list"></div>
           </details>
+          <label class="field weight"><span data-i18n>Your weight in kg, for the load view (optional, stays on this device)</span>
+            <input id="in-weight" type="number" inputmode="decimal" min="30" max="250" step="1" placeholder="70">
+          </label>
         </div>
       </div>
     </div>
@@ -112,6 +115,8 @@
         <div class="hud-ex">
           <div class="hud-name" id="hud-name"></div>
           <span class="chip" id="hud-level">Normal</span>
+          <span class="chip chip-3d" id="hud-3d" hidden></span>
+          <button id="btn-load" class="btn ghost dark small" type="button" aria-pressed="false" hidden data-i18n>🔥 Load view</button>
           <button id="btn-skip-setup" class="btn ghost dark small" type="button" hidden data-i18n>Skip set-up</button>
           <div class="cam-controls" id="cam-controls" hidden>
             <button id="btn-switch-cam" class="btn ghost dark small" type="button" data-i18n>🔄 Camera</button>
@@ -122,6 +127,12 @@
         <div class="hud-reps"><span id="hud-reps">0</span><small>/<span id="hud-total">5</span> <span data-i18n>reps</span></small></div>
       </div>
       <div class="hud-status" id="hud-status" hidden></div>
+      <pre class="tech" id="tech" hidden></pre>
+      <div class="load-legend" id="load-legend" hidden>
+        <b id="load-peak"></b>
+        <div class="load-scale"><span data-i18n>low</span><i></i><span data-i18n>high</span></div>
+        <small id="load-note"></small>
+      </div>
       <div class="hud-bottom">
         <button id="btn-end" class="btn ghost dark" data-i18n>End</button>
         <div class="progress"><div id="hud-progress"></div><span class="progress-label" data-i18n>to target</span></div>

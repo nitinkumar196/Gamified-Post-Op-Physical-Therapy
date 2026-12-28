@@ -130,6 +130,7 @@ p { margin: .4rem 0; }
 }
 .hud-ex { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .hud-name {
+  pointer-events: auto; cursor: pointer;
   background: rgba(255, 255, 255, .94); border: 3px solid var(--ink); border-radius: 12px;
   padding: .3rem .8rem; font-weight: 800; font-size: 1.1rem;
 }
@@ -313,3 +314,21 @@ p { margin: .4rem 0; }
 .acc-form { display: grid; gap: 4px; }
 .acc-form .btn.big { margin-top: 10px; }
 .account-dialog .link { display: block; margin: 12px auto 0; }
+
+/* Joint load view, 3D note and technical details */
+.chip-3d { background: #e6f7fa; border-color: #22b8cf; color: #0b6c7c; }
+#btn-load { pointer-events: auto; }
+#btn-load[aria-pressed="true"] { background: #f97316; border-color: #fff; color: #1f2a37; }
+.load-legend { position: absolute; left: 12px; bottom: 124px; pointer-events: none; background: rgba(15, 23, 32, .85); color: #fff; border-radius: 12px; padding: .5rem .7rem; max-width: 230px; display: grid; gap: 4px; }
+.load-legend b { font-size: .95rem; }
+.load-legend small { font-size: .75rem; line-height: 1.3; opacity: .9; }
+.load-scale { display: flex; align-items: center; gap: 6px; font-size: .75rem; }
+.load-scale i { flex: 1; height: 10px; border-radius: 99px; background: linear-gradient(90deg, #475569, #facc15 25%, #f97316 60%, #dc2626); }
+.weight { font-size: .85rem; }
+.weight input { max-width: 120px; }
+.tech {
+  position: absolute; right: 12px; top: 84px; margin: 0; padding: .6rem .8rem; border-radius: 10px;
+  background: rgba(15, 23, 32, .85); color: #d7f5fb; font: 600 .78rem/1.5 ui-monospace, Consolas, monospace; pointer-events: none;
+}
+@media (max-width: 760px) { .load-legend { max-width: 46vw; left: 10px; } .tech { top: auto; right: 10px; bottom: 124px; padding: .5rem .6rem; font-size: .66rem; } }
+@media (max-height: 520px) { .load-legend { max-width: 190px; bottom: 84px; padding: .35rem .5rem; } .load-legend small { display: none; } .tech { top: 52px; font-size: .68rem; } }

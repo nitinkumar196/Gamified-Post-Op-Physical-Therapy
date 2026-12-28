@@ -1,6 +1,6 @@
 # Gamified Post-Op Physical Therapy (prototype)
 
-A browser prototype of the app described in [PLAN.md](PLAN.md). It uses the camera to track the patient's pose on-device (MediaPipe), draws a green **ghost limb** showing the correct position, turns the limb red or green, counts reps with a hold timer, coaches by voice, and adds a game layer (a recovery garden that grows with each session, XP and levels, streak, family WhatsApp summary). A clinician page sets the targets and shows progress.
+A browser prototype of the app described in [PLAN.md](PLAN.md). It uses the camera to track the patient's pose on-device (MediaPipe), draws a green **ghost limb** showing the correct position, colours the limb as it nears the target, counts reps with a hold timer, coaches by voice, and adds a game layer (a recovery garden that grows with each session, XP and levels, streak, family WhatsApp summary). A clinician page sets the targets and shows progress.
 
 **Exercises (12, grouped by body part):** Knee: Seated Knee Extension, Mini Squat, Sit to Stand, Heel Slides, Straight Leg Raise. Hip: Standing Hip Abduction, Bridges. Shoulder: Arm Raise Forward, Arm Raise Sideways. Elbow: Elbow Bends. Ankle & balance: Calf Raises, Single-Leg Balance (a timed hold). Knee Extension and Mini Squat are prescribed by default. The clinician page switches the others on, and any of them can be tried from "Practise a single exercise" on the home screen.
 
@@ -34,7 +34,7 @@ Then open **http://localhost:8000**. The camera only works on `localhost` or `ht
 3. Test the camera in the actual room. You want good light, the phone or laptop **side-on** at knee height, and the whole leg in frame.
 4. If the camera misbehaves, use **Demo mode (simulated patient)**. Everything works the same way.
 
-**Presenter keys during an exercise:** `P` = pain button, `N` = finish the current exercise now.
+**Presenter keys during an exercise:** `P` = pain button, `N` = finish the current exercise now, `L` = load view, `D` = technical details (2D and 3D angle, smoothness), `T` = turn the demo patient 30° or 45° to show the 3D correction. On a phone, tap the exercise name for the technical details and use the 🔥 button for the load view.
 
 ### Running on a phone
 
@@ -51,7 +51,7 @@ Progress is saved per browser, so the phone and the laptop each keep their own h
 | `js/pose.js` | Loads MediaPipe Pose Landmarker (on-device) and returns 33 body landmarks per frame |
 | `js/exercises.js` | Exercise definitions: the angle to measure, form rules and voice cues, and where the ghost limb goes |
 | `js/repCounter.js` | Rep state machine (rest → moving → holding → returning). Counts full reps, partials and form faults |
-| `js/overlay.js` | Draws the AR layer: ghost limb, red/green limb, motion arc, angle badge, hold ring |
+| `js/overlay.js` | Draws the AR layer: ghost limb, coloured limb, motion arc, angle badge, hold ring, joint load heatmap |
 | `js/app.js` | Screens, the per-frame loop, pain-safe mode, XP and streak, summary and WhatsApp message |
 | `js/sim.js` | Demo mode: a simulated patient (some reps fall short or have a form fault on purpose) |
 | `js/garden.js` | Recovery garden: works out plants, tree, sunshine and butterflies from session history, and draws the scene |
@@ -59,12 +59,26 @@ Progress is saved per browser, so the phone and the laptop each keep their own h
 | `js/camera.js` | Opens the camera at its widest view, handles zoom and switching between cameras |
 | `js/i18n.js`, `js/lang/` | Translations: every phrase is looked up by its English text, so anything untranslated stays in English |
 | `js/cloud.js`, `supabase/schema.sql` | Optional Supabase sync: accounts, clinic codes, sessions and prescriptions, with row-level security |
+| `js/depth.js` | 3D joint angles: how far the patient is turned, and how much to trust the estimated depth |
+| `js/motion.js` | Movement smoothness (log dimensionless jerk), time at each angle, and where a pain report belongs |
+| `js/painMap.js` | Pain–motion map: pain reports per minute at each angle, and whether they cluster |
+| `js/load.js` | Joint load estimate from gravity and body-segment tables, for the heatmap |
 | `js/setup.js` | Set-up check: the safety checklist for each exercise, and the position check that drives the footprints |
 | `js/store.js` | Local storage for profile, protocol and sessions (a backend replaces this later) |
 | `js/dashboard.js` | Clinician page: alerts, stats, ROM trend charts, session log, protocol editor |
 | `js/config.js` | App name, XP values and default protocol (targets, reps, holds, limits) |
 
 To add an exercise, add an entry to `EXERCISES` in `js/exercises.js` and a default prescription in `js/config.js`.
+
+## Motion analysis: what it does and doesn't tell you
+
+- **Colours are kept apart.** Form feedback is cool: grey at rest, blue while moving, cyan when close, green at the target, purple for a form fault. Joint load is warm: yellow, orange, red. The pain map is magenta.
+- **3D angles.** The pose model estimates depth from one camera, so it is noisy. Up to 20° off the ideal view the app uses the picture alone, from 45° the 3D angle alone, and a blend between. Beyond 60° it asks the patient to turn. On a real test photo the depth put a nearly straight knee about 20° off, so a proper side-on view is still best. Leg raises, hip abduction, calf raises and balance are measured against the horizontal, the vertical or the other foot, and stay 2D.
+- **Smoothness** is the log dimensionless jerk of the joint angle, scaled to 0–100 by us. It picks up hesitation and stop-start movement. It can't see tremor, because the filter that removes camera jitter removes that too. Compare a patient with their own earlier sessions, not with other people.
+- **Pain map.** A report is placed about a second before the button press, or at the furthest point of the last attempt if the patient had already stopped. It suggests, and never changes, a target.
+- **Joint load** is the turning effect of gravity at each joint (quasi-static inverse dynamics), using standard body-segment tables (Winter). It is not stress inside bone or cartilage. It leaves out movement forces, muscles working against each other and weight taken by a chair or counter. It isn't shown for heel slides and bridges, where the bed's share is unknown. Red means more load, not injury. Body weight is optional, stays on the device, and 70 kg is assumed without it.
+
+None of these have been checked against lab equipment or real patients yet.
 
 ## Tests
 
