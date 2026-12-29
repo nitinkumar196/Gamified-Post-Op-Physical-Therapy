@@ -64,6 +64,7 @@ Progress is saved per browser, so the phone and the laptop each keep their own h
 | `js/motion.js` | Movement smoothness (log dimensionless jerk), time at each angle, and where a pain report belongs |
 | `js/painMap.js` | Pain–motion map: pain reports per minute at each angle, and whether they cluster |
 | `js/load.js` | Joint load estimate from gravity and body-segment tables, for the heatmap |
+| `js/loadLog.js` | Saves peak and average joint load per exercise, per kg of body weight, and prepares it for the clinician page |
 | `js/setup.js` | Set-up check: the safety checklist for each exercise, and the position check that drives the footprints |
 | `js/store.js` | Local storage for profile, protocol and sessions (a backend replaces this later) |
 | `js/dashboard.js` | Clinician page: alerts, stats, ROM trend charts, session log, protocol editor |
@@ -78,7 +79,7 @@ To add an exercise, add an entry to `EXERCISES` in `js/exercises.js` and a defau
 - **3D angles.** The pose model estimates depth from one camera, so it is noisy. Up to 20° off the ideal view the app uses the picture alone, from 45° the 3D angle alone, and a blend between. Beyond 60° it asks the patient to turn. On a real test photo the depth put a nearly straight knee about 20° off, so a proper side-on view is still best. For elbow bends the picture also limits the depth: a forearm that looks full length can't be pointing at the camera, whatever the model claims. For the other joints the 3D angle may differ by at most 8° from what the picture and the turn imply. Leg raises, hip abduction, calf raises and balance are measured against the horizontal, the vertical or the other foot, and stay 2D.
 - **Smoothness** is the log dimensionless jerk of the joint angle, scaled to 0–100 by us. It picks up hesitation and stop-start movement. It can't see tremor, because the filter that removes camera jitter removes that too. Compare a patient with their own earlier sessions, not with other people.
 - **Pain map.** A report is placed about a second before the button press, or at the furthest point of the last attempt if the patient had already stopped. It suggests, and never changes, a target.
-- **Joint load** is the turning effect of gravity at each joint (quasi-static inverse dynamics), using standard body-segment tables (Winter). It is not stress inside bone or cartilage. It leaves out movement forces, muscles working against each other and weight taken by a chair or counter. It isn't shown for heel slides and bridges, where the bed's share is unknown. Red means more load, not injury. Body weight is optional, stays on the device, and 70 kg is assumed without it.
+- **Joint load** is the turning effect of gravity at each joint (quasi-static inverse dynamics), using standard body-segment tables (Winter). It is not stress inside bone or cartilage. It leaves out movement forces, muscles working against each other and weight taken by a chair or counter. It isn't shown for heel slides and bridges, where the bed's share is unknown. Red means more load, not injury. Body weight is optional, stays on the device, and 70 kg is assumed without it. The clinician page gets loads per kg of body weight, so the weight itself is never shared.
 
 None of these have been checked against lab equipment or real patients yet.
 

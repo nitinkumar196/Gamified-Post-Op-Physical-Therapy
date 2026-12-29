@@ -6,9 +6,10 @@ import { EXERCISES, byPart } from './exercises.js';
 import * as store from './store.js';
 import * as cloud from './cloud.js';
 import { painMap } from './painMap.js';
+import { loadHistory, LOAD_JOINTS } from './loadLog.js';
 
 // What the page is showing: local data, or a linked patient's cloud data.
-const V = { source: 'local', patient: null, data: null, me: null, patients: [], error: '', quality: null };
+const V = { source: 'local', patient: null, data: null, me: null, patients: [], error: '', quality: null, load: null };
 
 function currentData() {
   if (V.source === 'cloud' && V.data) {
@@ -53,6 +54,7 @@ function render() {
   renderChart($('c-knee'), series(sessions, 'kneeExtension'), protocol.exercises.kneeExtension.target);
   renderChart($('c-squat'), series(sessions, 'miniSquat'), protocol.exercises.miniSquat.target);
   renderQuality(sessions, protocol);
+  renderLoad(sessions);
   renderTable(sessions);
   renderProtocol(protocol);
 }
@@ -177,6 +179,50 @@ function renderPainMap(sessions, def, protocol) {
   note.innerHTML += `<p class="muted">${extra}Positions are estimates, because pain is reported a moment after it happens. The app never changes a target by itself.</p>`;
 }
 
+// ───────── Joint load ─────────
+
+function renderLoad(sessions) {
+  const used = Object.values(EXERCISES).filter((d) => sessions.some((s) => s.exercises.some((e) => e.id === d.id)));
+  if (!used.some((d) => d.id === V.load)) V.load = (used.find((d) => loadHistory(sessions, d.id)) ?? used[0])?.id ?? null;
+  const pick = $('d-load');
+  pick.innerHTML = used.map((d) => `<option value="${d.id}" ${d.id === V.load ? 'selected' : ''}>${d.name}</option>`).join('') || '<option>No sessions yet</option>';
+  pick.disabled = !used.length;
+  pick.onchange = () => { V.load = pick.value; renderLoad(sessions); };
+
+  const def = EXERCISES[V.load];
+  const h = def?.load ? loadHistory(sessions, def.id) : null;
+  $('d-load-note').innerHTML = '';
+  $('d-load-main').hidden = $('d-load-latest').hidden = !h;
+  if (!h) {
+    $('d-load-title').textContent = 'Peak load per session';
+    $('c-load').innerHTML = `<div class="empty">${!def ? 'No sessions yet'
+      : def.load ? 'No load recorded yet. Sessions from before this was added don’t have it.'
+        : 'Not estimated for this exercise: the bed takes an unknown share of the weight.'}</div>`;
+    return;
+  }
+  const n2 = (v) => v.toFixed(2), name = LOAD_JOINTS[h.main].toLowerCase(), { latest } = h;
+  $('d-load-title').textContent = `Peak ${name} load per session`;
+  const top = Math.max(...h.points.map((p) => p.value)) * 1.1;
+  const tick = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5].find((t) => top / t <= 5) ?? 1;
+  renderChart($('c-load'), h.points, null,
+    { unit: '', tipUnit: ' N·m/kg', range: [0, Math.ceil(top / tick) * tick], tick, dec: 2, label: `Peak ${name} load per session, N·m per kg` });
+
+  $('d-load-sub').textContent = `${fmtDate(latest.date)}${latest.level === 'easier' ? ' (easier version)' : ''} · ${Math.round(latest.sec)} s moving or holding · bar = peak, black line = average`;
+  const full = Math.max(...latest.joints.map((j) => j.peak));
+  $('c-load-joints').innerHTML = `<div class="load-rows">${latest.joints.map((j) => `
+    <div class="load-name">${LOAD_JOINTS[j.name]}</div>
+    <div class="load-line"><div class="load-track" aria-hidden="true"><div class="load-fill" style="width:${(j.peak / full) * 100}%"></div><div class="load-mean" style="left:${(j.mean / full) * 100}%"></div></div>
+      <div class="load-value"><b>${n2(j.peak)}</b> <span class="muted">avg ${n2(j.mean)}</span></div></div>`).join('')}</div>`;
+
+  const first = h.points[0], last = h.points.at(-1);
+  const change = h.points.length > 1 && first.value > 0 ? Math.round((last.value / first.value - 1) * 100) : null;
+  const trend = change == null ? '' : `<b>Peak ${name} load is ${Math.abs(change) < 5 ? 'about the same as' : `${Math.abs(change)}% ${change > 0 ? 'higher' : 'lower'} than`} on ${fmtDate(first.date)}</b>
+    (${n2(first.value)} → ${n2(last.value)} N·m/kg${first.level === last.level ? '' : `, ${first.level} → ${last.level} level`}). `;
+  $('d-load-note').innerHTML = `<p class="load-note">${trend}The latest peak is about ${Math.round(last.value * 70)} N·m for a 70 kg patient.
+      It changes with how far the patient moves and how they lean, so a rise isn’t a warning by itself.</p>
+    <p class="muted">${['stance', 'chair', 'toes'].includes(def.load) ? 'Assumes both legs share the weight equally, so it can’t show the patient favouring one. ' : ''}Leaves out movement forces, muscles working against each other, and weight taken by a chair, counter or hand. It isn’t stress inside the joint, and we have no safe limit to compare it with.</p>`;
+}
+
 function series(sessions, id, value = (e) => e.best) {
   const out = [];
   for (const s of sessions) {
@@ -187,7 +233,7 @@ function series(sessions, id, value = (e) => e.best) {
 }
 
 // Single-series line chart in SVG with a target reference line and hover tooltip.
-function renderChart(el, pts, target, { unit = '°', range = null, label = 'Best angle per session', empty = 'No sessions yet' } = {}) {
+function renderChart(el, pts, target, { unit = '°', tipUnit = unit, range = null, tick = range ? 25 : 10, dec = 0, label = 'Best angle per session', empty = 'No sessions yet' } = {}) {
   if (!pts.length) { el.innerHTML = `<div class="empty">${empty}</div>`; return; }
   const W = 520, H = 230, m = { l: 40, r: 56, t: 14, b: 30 };
   const vals = [...pts.map((p) => p.value), target].filter((v) => v != null);
@@ -197,17 +243,18 @@ function renderChart(el, pts, target, { unit = '°', range = null, label = 'Best
   const x = (i) => m.l + (pts.length === 1 ? (W - m.l - m.r) / 2 : (i * (W - m.l - m.r)) / (pts.length - 1));
   const y = (v) => m.t + ((hi - v) * (H - m.t - m.b)) / (hi - lo);
   const ticks = [];
-  for (let v = lo; v <= hi; v += range ? 25 : 10) ticks.push(v);
+  for (let i = 0; lo + i * tick <= hi + tick / 100; i++) ticks.push(lo + i * tick);
+  const show = (v) => (dec ? v.toFixed(dec) : v);
   const step = Math.ceil(pts.length / 6);
 
   const path = pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
   const last = pts.at(-1);
   el.innerHTML = `
-    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}, latest ${last.value}${unit}${target == null ? '' : `, target ${target}${unit}`}">
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}, latest ${show(last.value)}${unit}${target == null ? '' : `, target ${target}${unit}`}">
       <g class="grid">${ticks.map((v) => `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}"/>`).join('')}</g>
       <line class="baseline" x1="${m.l}" x2="${W - m.r}" y1="${H - m.b}" y2="${H - m.b}"/>
       <g class="axis">
-        ${ticks.map((v) => `<text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${v}${unit}</text>`).join('')}
+        ${ticks.map((v) => `<text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${show(v)}${unit}</text>`).join('')}
         ${pts.map((p, i) => (i % step === 0 || i === pts.length - 1)
           ? `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${new Date(p.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</text>` : '').join('')}
       </g>
@@ -215,7 +262,7 @@ function renderChart(el, pts, target, { unit = '°', range = null, label = 'Best
       <text class="target-label" x="${W - m.r + 6}" y="${y(target) + 4}">target</text>`}
       <path class="series" d="${path}"/>
       ${pts.map((p, i) => `<circle class="dot" cx="${x(i)}" cy="${y(p.value)}" r="4.5"/>`).join('')}
-      <text class="end-label" x="${x(pts.length - 1) + 10}" y="${y(last.value) - 8}">${last.value}${unit}</text>
+      <text class="end-label" x="${x(pts.length - 1) + 10}" y="${y(last.value) - 8}">${show(last.value)}${unit}</text>
       <line class="crosshair" y1="${m.t}" y2="${H - m.b}" x1="0" x2="0" visibility="hidden"/>
       <rect x="${m.l - 10}" y="0" width="${W - m.l - m.r + 20}" height="${H}" fill="transparent" class="hit"/>
     </svg>
@@ -234,7 +281,7 @@ function renderChart(el, pts, target, { unit = '°', range = null, label = 'Best
     tip.hidden = false;
     tip.style.left = `${(x(best) / W) * r.width}px`;
     tip.style.top = `${(y(p.value) / H) * r.height}px`;
-    tip.textContent = `${fmtDate(p.date)} · ${p.value}${unit}${p.level === 'easier' ? ' (easier)' : ''}`;
+    tip.textContent = `${fmtDate(p.date)} · ${show(p.value)}${tipUnit}${p.level === 'easier' ? ' (easier)' : ''}`;
   });
   hit.addEventListener('pointerleave', () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); });
 }

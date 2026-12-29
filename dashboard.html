@@ -61,6 +61,27 @@
     </div>
   </section>
 
+  <section class="card quality">
+    <div class="quality-head">
+      <div><h2>Joint load</h2>
+      <p class="muted small">How hard gravity works on each joint during the exercise, estimated from the camera. In N·m per kg of body weight.</p></div>
+      <label class="small">Exercise <select id="d-load"></select></label>
+    </div>
+    <div class="charts">
+      <div>
+        <h3 id="d-load-title">Peak load per session</h3>
+        <p class="muted small" id="d-load-main">The joint that carries most in this exercise.</p>
+        <div class="chart load-chart" id="c-load"></div>
+      </div>
+      <div id="d-load-latest">
+        <h3>Load by joint, latest session</h3>
+        <p class="muted small" id="d-load-sub"></p>
+        <div id="c-load-joints"></div>
+      </div>
+    </div>
+    <div id="d-load-note" class="small"></div>
+  </section>
+
   <section class="card">
     <h2>Sessions</h2>
     <div class="table-wrap">

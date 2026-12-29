@@ -81,7 +81,8 @@ export function stats(sessions = getSessions()) {
  * Knee angles climb towards (but stay under) the 155° target, so today's session
  * can make the garden's tree bear fruit, and Day 5 brings the first butterfly.
  * Smoothness improves day by day, and three knee pain reports fall close
- * together so the clinician's pain map has a pattern to show. All invented.
+ * together so the clinician's pain map has a pattern to show. Joint loads are what
+ * the estimate gives the demo patient at those angles. All invented.
  */
 export function seedDemo() {
   const kneeBest = [132, 138, 143, 148];
@@ -97,6 +98,9 @@ export function seedDemo() {
     // Seconds spent in each 10° band, longest where the hold is.
     const bands = (from, to) => Object.fromEntries(Array.from({ length: Math.abs(to - from) / 10 + 1 }, (_, k) =>
       [from + Math.sign(to - from) * k * 10, +(2.6 + ((k + i) % 3) * 0.5 + (from + Math.sign(to - from) * k * 10 === to ? 5 : 0)).toFixed(1)]));
+    const load = (peaks) => ({ sec: 13 + i, joints: Object.fromEntries(Object.entries(peaks).map(([k, v]) => [k, { peak: +v.toFixed(3), mean: +(v * 0.7).toFixed(3) }])) });
+    const kneeLoad = load({ knee: 0.161 * Math.sin(((kb - 90) * Math.PI) / 180) });
+    const squatLoad = load({ hip: [0.222, 0.25, 0.278, 0.295][i], knee: [0.188, 0.205, 0.222, 0.232][i], ankle: [0.209, 0.235, 0.262, 0.28][i] });
     return {
       id: `demo-${i}`,
       date: dayKey(date),
@@ -106,8 +110,8 @@ export function seedDemo() {
       stoppedForPain: false,
       painEvents: pain,
       exercises: [
-        { id: 'kneeExtension', level: i === 1 ? 'normal' : 'easier', targetReps: 3, reps: 3, goodReps: 2 + (i > 1 ? 1 : 0), partials: 2 - (i > 1 ? 1 : 0), best: kb, faults: { thighLift: 1 }, completed: true, smooth: smooth([56, 63, 70, 77][i]), exposure: bands(110, Math.floor(kb / 10) * 10) },
-        { id: 'miniSquat', level: 'easier', targetReps: 3, reps: 3, goodReps: 2 + (i > 2 ? 1 : 0), partials: 1, best: squatBest[i], faults: { chestUp: 1 }, completed: true, smooth: smooth([61, 59, 68, 73][i]), exposure: bands(150, 140) },
+        { id: 'kneeExtension', level: i === 1 ? 'normal' : 'easier', targetReps: 3, reps: 3, goodReps: 2 + (i > 1 ? 1 : 0), partials: 2 - (i > 1 ? 1 : 0), best: kb, faults: { thighLift: 1 }, completed: true, smooth: smooth([56, 63, 70, 77][i]), exposure: bands(110, Math.floor(kb / 10) * 10), load: kneeLoad },
+        { id: 'miniSquat', level: 'easier', targetReps: 3, reps: 3, goodReps: 2 + (i > 2 ? 1 : 0), partials: 1, best: squatBest[i], faults: { chestUp: 1 }, completed: true, smooth: smooth([61, 59, 68, 73][i]), exposure: bands(150, 140), load: squatLoad },
       ],
     };
   });

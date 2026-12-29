@@ -132,7 +132,7 @@ function oneLegHip(P, side, axis) {
  * mode: the exercise's load setting; world: 33 points in metres; side: working side;
  * kg: body weight; depth: 0–1, how far to trust z; front: true for front-view
  * exercises; moving: false while at rest.
- * Returns { joints: [{ name, at, nm, share }], limbs: [{ a, b, from, to, curve }], peak }.
+ * Returns { joints: [{ name, at, nm, perKg, share }], limbs: [{ a, b, from, to, curve }], peak }.
  * at/a/b are landmark indices; share is 0 (none) to 1 (full scale) and can exceed 1.
  */
 export function jointLoads(mode, { world, side, kg, depth = 0, front = false, moving = true }) {
@@ -153,7 +153,7 @@ export function jointLoads(mode, { world, side, kg, depth = 0, front = false, mo
       break;
   }
   if (!out || out.joints.some((j) => !Number.isFinite(j.perKg))) return null;
-  const joints = out.joints.map(({ perKg, ...j }) => ({ ...j, nm: perKg * kg }));
+  const joints = out.joints.map((j) => ({ ...j, nm: j.perKg * kg }));
   // Name the hardest-working joint; if two are close, the one carrying more.
   const near = Math.max(...joints.map((j) => j.share)) - 0.1;
   const peak = joints.filter((j) => j.share >= near).reduce((a, b) => (b.nm > a.nm ? b : a));

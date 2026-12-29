@@ -6,6 +6,7 @@ import { depthWeight } from './depth.js';
 import { Measure, isFrontView } from './measure.js';
 import { MotionLog, smoothnessScore } from './motion.js';
 import { jointLoads } from './load.js';
+import { LoadLog } from './loadLog.js';
 import { EXERCISES, jointsFor, prescription, byPart } from './exercises.js';
 import { RepCounter } from './repCounter.js';
 import { Smoother } from './geometry.js';
@@ -109,7 +110,7 @@ function renderHome() {
   S.protocol = store.getProtocol();
   const st = store.stats();
   const name = S.profile.name;
-  $('greeting').innerHTML = `${greetingWord()}!<br>${esc(tr('Let’s heal {name} today', { name }))}`;
+  $('greeting').textContent = `${greetingWord()}!`;
   const g = garden();
   const gardenName = tr("{name}'s recovery garden", { name });
   $('home-garden').innerHTML = gardenSVG(g, { label: gardenName });
@@ -351,6 +352,7 @@ function beginExercise() {
     turnedSince: null,
     ghostShift: new Smoother(300), // keeps the flat ghost limb in step with the 3D angle
     log: new MotionLog({ direction: def.direction, scored: def.smoothness !== false }),
+    loadLog: new LoadLog(),       // joint load for the clinician page
     lastLift: null,
     reps: [], partials: 0, best: null, faults: {}, faultSince: {}, finalized: false,
     lastGood: -Infinity,
@@ -528,7 +530,11 @@ function processFrame(raw, w, h, now) {
   // less bent than it is. Shift it so the limb meets it exactly at the real target.
   const aim = ex.rx.target + start + ex.ghostShift.next(flat - value - start, now);
   const ghost = def.ghost(j, def.angle ? Math.max(5, Math.min(180, aim)) : aim);
-  const loads = S.loadView ? currentLoads(ex, pts, world, st !== 'rest', def.freeArm?.(j) ? 0 : depthWeight(turn)) : null;
+  const working = st !== 'rest';
+  const estimate = S.loadView || working ? currentLoads(ex, pts, world, working, def.freeArm?.(j) ? 0 : depthWeight(turn)) : null;
+  if (working) ex.loadLog.push(now, estimate, ex.side, pts, def.load === 'oneLeg');
+  else ex.loadLog.pause();
+  const loads = S.loadView ? estimate : null;
   updateLoadLegend(loads, now);
   showTurn(ex, turn, weight, st, now, def.freeArm?.(j));
   if (S.tech) showTech({ turn, weight, flat, deep, value, ex });
@@ -784,7 +790,7 @@ function finalizeExercise(completed) {
   S.session.results.push({
     id: ex.id, level: ex.level, targetReps: ex.rx.reps, reps: ex.reps.length, goodReps: good,
     partials: ex.partials, best: ex.best == null ? null : Math.round(ex.best), faults: ex.faults, completed, xp,
-    setup: ex.setup, smooth: ex.log.smoothness(), exposure: ex.log.exposure(),
+    setup: ex.setup, smooth: ex.log.smoothness(), exposure: ex.log.exposure(), load: ex.loadLog.summary(),
   });
   return xp;
 }

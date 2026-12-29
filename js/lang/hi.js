@@ -27,7 +27,6 @@ export const HI = {
   'Good morning': 'सुप्रभात',
   'Good afternoon': 'नमस्कार',
   'Good evening': 'शुभ संध्या',
-  'Let’s heal {name} today': 'आइए आज {name} को ठीक करें',
   "{name}'s recovery garden": '{name} का स्वास्थ्य बगीचा',
   '1 plant': '1 पौधा',
   '{n} plants': '{n} पौधे',

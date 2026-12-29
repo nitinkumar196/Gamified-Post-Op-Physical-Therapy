@@ -215,7 +215,7 @@ All three: user testing with patients, families and clinicians, and the presenta
 
 ## 12. Demo script for the presentation (about 3 minutes)
 
-1. **Home screen**: "Good morning! Let's heal Raju today." Point out the heart avatar, level, streak and today's plan (storyboard panel 1).
+1. **Home screen**: "Good morning!" Point out the heart avatar, level, streak and today's plan (storyboard panel 1).
 2. **Knee extension, live**: one teammate sits side-on to the laptop camera. Show the green dashed ghost shin, the limb blue → green, the hold ring and the voice cue "Lift a little higher" (panel 2).
 3. **Pain**: tap PAIN (or press `P`). The app says it is switching to the easier version, the target drops from 165° to 150°, and the event is logged (panel 3).
 4. **Mini squat**: show the "chest up" cue and the depth limit.

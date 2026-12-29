@@ -27,7 +27,6 @@ export const KN = {
   'Good morning': 'ಶುಭೋದಯ',
   'Good afternoon': 'ಶುಭ ಮಧ್ಯಾಹ್ನ',
   'Good evening': 'ಶುಭ ಸಂಜೆ',
-  'Let’s heal {name} today': 'ಇಂದು {name} ಅವರನ್ನು ಗುಣಪಡಿಸೋಣ',
   "{name}'s recovery garden": '{name} ಅವರ ಚೇತರಿಕೆ ತೋಟ',
   '1 plant': '1 ಗಿಡ',
   '{n} plants': '{n} ಗಿಡಗಳು',

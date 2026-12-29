@@ -94,6 +94,13 @@ export const SMOOTHNESS = {
   worst: -9,      // stopping and starting several times: scores 0
 };
 
+// Joint load saved with each exercise, see loadLog.js.
+export const LOAD_LOG = {
+  minSec: 1,        // less time under load than this isn't worth reporting
+  peakShare: 0.95,  // the peak is the level it stays under for this share of the time
+  least: 0.005,     // N·m per kg: anything smaller is as good as nothing
+};
+
 // Pain–motion map.
 export const PAIN_MAP = {
   bin: 10,            // width of each angle band
