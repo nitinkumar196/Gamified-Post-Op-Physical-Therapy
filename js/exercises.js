@@ -1,12 +1,17 @@
 // Exercise definitions. Each exercise is data plus a few small functions:
 // - metric(j): the angle that defines the movement
+// - fromStart: count from the patient's own starting position, which may be up to
+//   this far off zero (phone tilt, stance). The metric is then signed: negative =
+//   the wrong way
+// - switchBy: the working leg is the one that has moved this much more than the other
+// - unsquash: a turned body makes the lift look smaller, so correct the picture for it
 // - load: how the body is supported, for the joint load view (left out where the
 //   bed takes an unknown share of the weight)
 // - angle: the three joints of that angle, for exercises that can be measured in 3D
 // - checks(j): form rules that return faults with a spoken cue
 // - ghost(j, target): where the correct limb should be, anchored to the patient's own body
 // Numbers (targets, reps, holds, limits) come from the clinician protocol.
-import { angleAt, angleFromHorizontal, angleFromVertical, pointAtAngle, add, sub, len } from './geometry.js';
+import { angleAbove, angleAt, angleFromHorizontal, angleFromVertical, pointAtAngle, add, sub, len } from './geometry.js';
 import { TRACKING } from './config.js';
 import { tr } from './i18n.js';
 
@@ -236,9 +241,10 @@ export const EXERCISES = {
     direction: 'up',
     restAt: 10,
     minAttempt: 8,
+    fromStart: 15,
     required: ['hip', 'knee', 'ankle'],
     // Lift: how far the straight leg rises from the bed, in degrees.
-    metric: (j) => angleFromHorizontal(j.hip, j.ankle),
+    metric: (j) => angleAbove(j.hip, j.ankle),
     working: (j) => [[j.hip, j.knee], [j.knee, j.ankle]],
     joint: (j) => j.hip,
     ghost: (j, target) => {
@@ -282,17 +288,19 @@ export const EXERCISES = {
     ],
     direction: 'up',
     restAt: 6,
-    minAttempt: 6,
+    minAttempt: 5,
+    fromStart: 10,
+    switchBy: 4,
+    unsquash: true,
     required: ['hip', 'knee', 'ankle'],
-    // Front view: the working leg is whichever one is moving out.
-    pickSide: (j0, j1, current) => {
-      const a0 = angleFromVertical(j0.hip, j0.ankle), a1 = angleFromVertical(j1.hip, j1.ankle);
-      if (current == null) return a0 >= a1 ? 0 : 1;
-      if (current === 0 && a1 > a0 + 4) return 1;
-      if (current === 1 && a0 > a1 + 4) return 0;
-      return current;
+    // Front view: how far the leg is out to its own side. Negative = crossed inwards.
+    metric: (j) => {
+      const across = j.hip.x - j.oppHip.x, dx = j.ankle.x - j.hip.x;
+      const away = angleFromVertical(j.hip, j.ankle);
+      // Without both hips there is no telling which way is out.
+      const sided = ok(j.oppHip) && Math.abs(across) > 0.05 * len(sub(j.ankle, j.hip));
+      return sided && dx * across < 0 ? -away : away;
     },
-    metric: (j) => angleFromVertical(j.hip, j.ankle),
     working: (j) => [[j.hip, j.knee], [j.knee, j.ankle]],
     joint: (j) => j.hip,
     ghost: (j, target) => {
@@ -530,11 +538,12 @@ export const EXERCISES = {
       'Rise up onto your toes, hold, then lower your heels slowly.',
     ],
     direction: 'up',
-    restAt: 8,
+    restAt: 5,
+    fromStart: 10,
     required: ['knee', 'ankle', 'heel', 'toe'],
     // How far the heel lifts: the foot's tilt from flat, in degrees.
     smoothness: false, // too small a movement to judge
-    metric: (j) => (j.heel.y < j.toe.y ? angleFromHorizontal(j.heel, j.toe) : 0),
+    metric: (j) => angleAbove(j.toe, j.heel),
     working: (j) => [ok(j.hip) ? [j.hip, j.knee] : null, [j.knee, j.ankle], [j.heel, j.toe]].filter(Boolean),
     joint: (j) => j.ankle,
     ghost: (j, target) => {
@@ -580,21 +589,15 @@ export const EXERCISES = {
       'Lift one foot off the floor and balance for as long as the timer asks, then put it down.',
     ],
     direction: 'up',
-    restAt: 2,
+    restAt: 3,
+    fromStart: 8,
+    switchBy: 3,
     required: ['hip', 'knee', 'ankle'],
-    // The lifted leg is whichever foot is higher.
-    pickSide: (j0, j1, current) => {
-      if (!ok(j0.ankle) || !ok(j1.ankle)) return current ?? 0;
-      if (current == null) return j0.ankle.y <= j1.ankle.y ? 0 : 1;
-      const other = 1 - current;
-      const jo = other ? j1 : j0, jc = current ? j1 : j0;
-      return jo.ankle.y < jc.ankle.y - 15 ? other : current;
-    },
     // How high the foot is lifted, as a % of leg length.
     metric: (j) => {
       if (!ok(j.oppAnkle)) return 0;
       const leg = len(sub(j.hip, j.knee)) + len(sub(j.knee, j.ankle)) || 1;
-      return Math.max(0, ((j.oppAnkle.y - j.ankle.y) / leg) * 100);
+      return ((j.oppAnkle.y - j.ankle.y) / leg) * 100;
     },
     working: (j) => [[j.hip, j.knee], [j.knee, j.ankle]],
     joint: (j) => j.knee,

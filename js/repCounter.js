@@ -3,9 +3,15 @@
 // e.g. knee extension) or decreases toward it ("down", e.g. squat depth).
 // Pure logic with no DOM access, so it can be unit-tested in Node.
 
+// The most of the way from rest to target that each allowance may take up.
+const SHARE = { reach: 0.25, tolerance: 0.25, hysteresis: 0.3 };
+
 export class RepCounter {
   // reach: getting within this many degrees of the target counts as reaching it.
   // tolerance: during a hold, slipping back this far is still a hold.
+  // hysteresis: a rep starts once the limb is this far past rest.
+  // All three shrink for small movements (see SHARE), so that going back to rest
+  // always breaks a hold.
   constructor({ direction = 'up', restAt, target, holdMs = 1000, tolerance = 4, reach = 0, hysteresis = 6,
                 encourageAfterMs = 1500, minAttempt = 12 }) {
     Object.assign(this, { direction, restAt, target, holdMs, tolerance, reach, hysteresis, encourageAfterMs, minAttempt });
@@ -34,7 +40,10 @@ export class RepCounter {
   n(m) { return this.direction === 'up' ? m : -m; }
   get restN() { return this.n(this.restAt); }
   get targetN() { return this.n(this.target); }
-  get reachN() { return this.targetN - this.reach; }
+  get reachN() { return this.targetN - this.#allow('reach'); }
+  get holdN() { return this.reachN - this.#allow('tolerance'); } // a hold breaks below this
+  get startN() { return this.restN + this.#allow('hysteresis'); }
+  #allow(k) { return Math.min(this[k], SHARE[k] * Math.abs(this.targetN - this.restN)); }
 
   /** 0 at rest, 1 at target. */
   progress(m) {
@@ -42,7 +51,7 @@ export class RepCounter {
     return Math.max(0, Math.min(1, p));
   }
 
-  inTarget(m) { return this.n(m) >= this.reachN - (this.state === 'holding' ? this.tolerance : 0); }
+  inTarget(m) { return this.n(m) >= (this.state === 'holding' ? this.holdN : this.reachN); }
 
   holdProgress(t) {
     if (this.state === 'holding') return Math.min(1, (t - this.holdStart) / this.holdMs);
@@ -57,7 +66,7 @@ export class RepCounter {
 
     switch (this.state) {
       case 'rest':
-        if (p > this.restN + this.hysteresis) {
+        if (p > this.startN) {
           Object.assign(this, { state: 'moving', peakN: p, repStart: t, lastProgressT: t,
                                 faults: new Set(), encouraged: false, reached: false });
           ev.push({ type: 'start' });
@@ -83,7 +92,7 @@ export class RepCounter {
         if (t - this.holdStart >= this.holdMs) {
           this.state = 'returning';
           ev.push({ type: 'holdComplete' });
-        } else if (p < this.reachN - this.tolerance) {
+        } else if (p < this.holdN) {
           this.state = 'moving'; this.lastProgressT = t; this.encouraged = true;
           ev.push({ type: 'holdBroken' });
         }
@@ -98,6 +107,9 @@ export class RepCounter {
     if (this.state !== 'rest') for (const k of faultKeys) this.faults.add(k);
     return ev;
   }
+
+  /** End the rep where the limb has come to rest. */
+  settle(t) { return this.#finish(t, this.state === 'returning'); }
 
   #finish(t, complete) {
     const peak = this.n(this.peakN);

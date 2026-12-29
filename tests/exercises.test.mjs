@@ -4,41 +4,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Simulator } from '../js/sim.js';
-import { EXERCISES, jointsFor, pickSide } from '../js/exercises.js';
-import { RepCounter } from '../js/repCounter.js';
-import { Smoother } from '../js/geometry.js';
+import { EXERCISES, jointsFor } from '../js/exercises.js';
 import { positionCheck } from '../js/setup.js';
-import { DEFAULT_PROTOCOL, TRACKING } from '../js/config.js';
-
-const W = 1280, H = 720;
-const toPts = (lm) => lm.map((p) => ({ x: p.x * W, y: p.y * H, v: p.visibility }));
+import { DEFAULT_PROTOCOL } from '../js/config.js';
+import { drive, toPts, W, H } from './drive.mjs';
 
 for (const [id, def] of Object.entries(EXERCISES)) {
   test(`${def.name}: demo patient gets full reps, a short rep and a form fault`, () => {
-    const rx = DEFAULT_PROTOCOL.exercises[id];
-    const sim = new Simulator();
-    sim.setExercise(id);
-    sim.start();
-    const counter = new RepCounter({
-      direction: def.direction, restAt: def.restAt, target: rx.target, holdMs: rx.holdSec * 1000,
-      reach: TRACKING.reachSlack, tolerance: TRACKING.holdSlack, minAttempt: def.minAttempt ?? 12,
-    });
-    const smoother = new Smoother(120);
-    let side = null;
-    const events = [];
-    const faults = new Set();
-    for (let ms = 0; ms < 45000; ms += 33) {
-      const t = sim.t0 + ms;
-      const pts = toPts(sim.frame(t).landmarks);
-      if (counter.state === 'rest') {
-        side = def.pickSide ? def.pickSide(jointsFor(pts, 0), jointsFor(pts, 1), side) : pickSide(pts, side);
-      }
-      const j = jointsFor(pts, side);
-      const m = smoother.next(def.metric(j), t);
-      const f = counter.state === 'rest' ? [] : def.checks(j);
-      f.forEach((x) => faults.add(x.key));
-      events.push(...counter.update(m, t, f.map((x) => x.key)));
-    }
+    const { events, faults } = drive(id, { setup: false });
     const reps = events.filter((e) => e.type === 'rep');
     assert.ok(reps.length >= 3, `expected at least 3 reps, got ${reps.length}`);
     assert.ok(events.some((e) => e.type === 'partial'), 'expected a short rep');

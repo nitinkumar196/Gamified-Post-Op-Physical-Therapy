@@ -39,6 +39,27 @@ export function bodyTurn(world, front = false) {
   return DEG * (front ? Math.atan2(deep, flat) : Math.atan2(flat, deep));
 }
 
+/** How much wider the picture must be made to undo the turn. */
+export const unsquash = (turn) => 1 / Math.cos(Math.min(Number.isFinite(turn) ? turn : 0, DEPTH.warn) / DEG);
+
+/**
+ * The angle ABC the picture implies once the turn is allowed for. These movements
+ * stay in one plane of the body, and turning squashes that plane sideways by
+ * cos(turn), so stretching the picture back undoes it. Depth isn't used at all,
+ * so a straight limb always reads straight.
+ */
+export function planeAngle(a, b, c, turn) {
+  const k = unsquash(turn);
+  const p = (q) => ({ x: q.x * k, y: q.y, z: 0 });
+  return angle3D(p(a), p(b), p(c));
+}
+
+/** Keep the 3D angle close to what the picture implies: its depth is a guess and can be well off. */
+export function limitDepth(deep, plane) {
+  if (!Number.isFinite(deep) || !Number.isFinite(plane)) return deep;
+  return Math.max(plane - DEPTH.trust, Math.min(plane + DEPTH.trust, deep));
+}
+
 /** Share of the 3D angle to use: 0 near the ideal view, rising smoothly to 1. */
 export function depthWeight(turn) {
   if (!Number.isFinite(turn)) return 0;

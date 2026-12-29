@@ -58,11 +58,25 @@ export const SUPABASE = {
   key: 'sb_publishable_iAPgzeuwuxXf3PLToA4OxQ_EN_gOXlj',
 };
 
+// Learning where the patient starts from, see measure.js.
+export const START = {
+  windowMs: 1000,   // judged over this long
+  drift: 0.75,      // still = the average moves less than this between its two halves…
+  wobble: 6,        // …and it never strays further than this (degrees)
+  tauMs: 400,       // how quickly a still limb becomes the new starting position
+  margin: 6,        // back at rest = within this many degrees of the start
+  restShare: 0.4,   // resting may use up this much of the way to the target, at most
+  maxShare: 0.7,    // a starting offset is at most this share of the target
+  settleMs: 1000,   // after a hold: still for this long away from the target counts as put down
+  stuckMs: 4000,    // before a hold: the same, but longer, as the patient may just be pausing
+};
+
 // 3D joint angles: how far the patient may be turned before depth is used.
 export const DEPTH = {
   from: 20,   // up to this many degrees off the ideal view, use the picture alone
   full: 45,   // from here on, use the 3D angle alone
   warn: 60,   // beyond this, ask the patient to turn
+  trust: 8,   // the 3D angle may differ this much from what the picture and the turn imply
   // Limits on the estimated depth of a freely moving arm, see ArmDepth in depth.js.
   spare: 1.03,      // tracking noise allowed when judging a segment's full length
   proportion: 0.85, // upper arm and forearm are at least this similar in length

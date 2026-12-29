@@ -2,10 +2,11 @@
 // game layer (XP, levels, streak, avatar, family summary).
 import { APP_NAME, XP, TRACKING, DEPTH } from './config.js';
 import { LandmarkSmoother } from './filters.js';
-import { angle3D, ArmDepth, bodyTurn, blendAngle, depthWeight } from './depth.js';
+import { depthWeight } from './depth.js';
+import { Measure, isFrontView } from './measure.js';
 import { MotionLog, smoothnessScore } from './motion.js';
 import { jointLoads } from './load.js';
-import { EXERCISES, jointsFor, pickSide, prescription, byPart } from './exercises.js';
+import { EXERCISES, jointsFor, prescription, byPart } from './exercises.js';
 import { RepCounter } from './repCounter.js';
 import { Smoother } from './geometry.js';
 import { initPose, detectPose, toPixels } from './pose.js';
@@ -273,7 +274,7 @@ async function switchCamera() {
       showCue('That camera could not be opened');
     }
     await attachCamera(cam);
-    if (S.ex) { S.ex.counter.reset(); S.ex.smoother.reset(); S.ex.side = S.ex.fixedSide; }
+    if (S.ex) { S.ex.counter.reset(); S.ex.measure.reset(); S.ex.side = S.ex.measure.side; }
     lmSmoother.reset();
     worldSmoother.reset();
     const n = cameras.findIndex((d) => d.deviceId === cam.deviceId) + 1;
@@ -338,17 +339,16 @@ function beginExercise() {
   const level = S.session.painSafe ? 'easier' : 'normal';
   const rx = prescription(id, S.protocol, level);
   const fixedSide = { left: 0, right: 1 }[S.protocol.side] ?? null;
+  const counter = new RepCounter({
+    direction: def.direction, restAt: def.restAt, target: rx.target, holdMs: rx.holdMs,
+    reach: TRACKING.reachSlack, tolerance: TRACKING.holdSlack, minAttempt: def.minAttempt ?? 12,
+  });
   S.ex = {
-    id, def, level, rx, fixedSide,
+    id, def, level, rx,
     side: fixedSide,
-    counter: new RepCounter({
-      direction: def.direction, restAt: def.restAt, target: rx.target, holdMs: rx.holdMs,
-      reach: TRACKING.reachSlack, tolerance: TRACKING.holdSlack, minAttempt: def.minAttempt ?? 12,
-    }),
-    smoother: new Smoother(120),
-    turn: new Smoother(500),      // how far the patient is turned from the ideal view
+    counter,
+    measure: new Measure(def, counter, fixedSide),
     turnedSince: null,
-    armDepth: new ArmDepth(),     // for arms, which don't follow the body's direction
     ghostShift: new Smoother(300), // keeps the flat ghost limb in step with the 3D angle
     log: new MotionLog({ direction: def.direction, scored: def.smoothness !== false }),
     lastLift: null,
@@ -419,11 +419,11 @@ function skipSetup() {
 $('btn-skip-setup').onclick = skipSetup;
 
 /** Position phase: footprints, guidance, and a short hold-still before reps start counting. */
-function setupFrame(ex, pts, j, w, h, now) {
+function setupFrame(ex, pts, j, world, w, h, now) {
   drawOverlay(ctx, { pts, w, h, showSkeleton: true });
   if (ex.phase !== 'position') return;
   const r = positionCheck(ex.id, j, w, h);
-  if (r.ok) ex.posSince ??= now;
+  if (r.ok) { ex.posSince ??= now; ex.measure.read(pts, world, now); } // learns the starting position
   else ex.posSince = null;
   const progress = r.ok ? Math.min(1, (now - ex.posSince) / HOLD_STILL_MS) : 0;
   drawFootprints(ctx, { ...r, progress, w });
@@ -479,8 +479,6 @@ function loop() {
   requestAnimationFrame(loop);
 }
 
-const isFrontView = (def) => def.posture === 'standingFront' || def.posture === 'upperFront';
-
 function processFrame(raw, w, h, now) {
   const ex = S.ex;
   const def = ex.def;
@@ -489,15 +487,12 @@ function processFrame(raw, w, h, now) {
   if (!landmarks) { setStatus('Step into view of the camera'); setProgress(0); return; }
 
   const pts = toPixels(landmarks, w, h, S.source.mirror);
-  if (ex.fixedSide == null && ex.counter.state === 'rest') {
-    const side = def.pickSide ? def.pickSide(jointsFor(pts, 0), jointsFor(pts, 1), ex.side) : pickSide(pts, ex.side);
-    if (side !== ex.side) { ex.side = side; ex.smoother.reset(); ex.armDepth.reset(); }
-  }
+  ex.side = ex.measure.pick(pts);
   const j = jointsFor(pts, ex.side);
   const showSkeleton = S.source.kind !== 'sim';
-  if (ex.phase !== 'go') { setupFrame(ex, pts, j, w, h, now); return; }
+  if (ex.phase !== 'go') { setupFrame(ex, pts, j, world, w, h, now); return; }
 
-  if (!def.required.every((k) => j[k] && j[k].v >= TRACKING.minVisibility)) {
+  if (!ex.measure.visible(j)) {
     // Brief dropouts are normal (a hand passes in front, a joint leaves the frame).
     // Keep the rep in progress and only speak up if it lasts.
     if (now - ex.lastGood > TRACKING.dropoutGraceMs) {
@@ -511,19 +506,12 @@ function processFrame(raw, w, h, now) {
   setStatus(null);
 
   // The angle from the flat picture, corrected with depth as far as the patient is turned.
-  const turn = ex.turn.next(world ? bodyTurn(world, isFrontView(def)) : null, now);
-  const flat = def.metric(j);
-  let value = flat, weight = 0, deep = null;
-  if (def.angle && world) {
-    const w3 = jointsFor(world, ex.side);
-    const at = (joints) => def.angle.map((k) => joints[k]);
-    deep = def.freeArm ? ex.armDepth.angle(at(j), at(w3), now) : angle3D(...at(w3));
-    ({ value, w: weight } = blendAngle(flat, deep, turn));
-  }
-  const m = ex.smoother.next(value, now);
+  // Some exercises count from the patient's own starting position.
+  const r = ex.measure.read(pts, world, now);
+  const { m, value, flat, deep, weight, turn, start } = r;
   const faults = ex.counter.state === 'rest' ? [] : persistentFaults(def.checks(j), now);
 
-  const events = ex.counter.update(m, now, faults.map((f) => f.key));
+  const events = ex.measure.count(r, now, faults.map((f) => f.key));
   ex.log.push(now, value, ex.counter.state);
   for (const e of events) {
     ex.lastLift = ex.log.event(e.type, now) ?? ex.lastLift;
@@ -538,8 +526,8 @@ function processFrame(raw, w, h, now) {
   const near = !good && ex.counter.reachN - ex.counter.n(m) <= TRACKING.nearBand;
   // The ghost is drawn on the flat picture, where a turned limb looks shorter and
   // less bent than it is. Shift it so the limb meets it exactly at the real target.
-  const shift = def.angle ? ex.ghostShift.next(flat - value, now) : 0;
-  const ghost = def.ghost(j, def.angle ? Math.max(5, Math.min(180, ex.rx.target + shift)) : ex.rx.target);
+  const aim = ex.rx.target + start + ex.ghostShift.next(flat - value - start, now);
+  const ghost = def.ghost(j, def.angle ? Math.max(5, Math.min(180, aim)) : aim);
   const loads = S.loadView ? currentLoads(ex, pts, world, st !== 'rest', def.freeArm?.(j) ? 0 : depthWeight(turn)) : null;
   updateLoadLegend(loads, now);
   showTurn(ex, turn, weight, st, now, def.freeArm?.(j));
@@ -555,7 +543,7 @@ function processFrame(raw, w, h, now) {
     fault: faults.length > 0,
     loads,
     idle: st === 'rest',
-    metric: m,
+    metric: Math.max(0, m),
     unit: def.unit ?? '°',
     target: ex.rx.target,
     hold: ex.counter.holdProgress(now),

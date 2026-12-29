@@ -29,6 +29,9 @@ export const angleFromVertical = (a, b) => deg(Math.atan2(Math.abs(a.x - b.x), M
 /** How far the segment a→b tilts away from horizontal, in degrees (0 = horizontal). */
 export const angleFromHorizontal = (a, b) => deg(Math.atan2(Math.abs(a.y - b.y), Math.abs(a.x - b.x)));
 
+/** How far b is raised above the level of a, in degrees. Negative = below it. */
+export const angleAbove = (a, b) => deg(Math.atan2(a.y - b.y, Math.abs(a.x - b.x)));
+
 /**
  * The point at the same distance from `pivot` as `moving`, rotated so that the
  * angle fromPt–pivot–result equals `angleDeg`, on the same side as `moving`.
